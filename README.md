@@ -1,15 +1,17 @@
 # gmvm-rs
 
-[https://img.shields.io/badge/Rust-1.87%2B-orange?logo=rust]
-[https://img.shields.io/badge/edition-2024-blue]
-[https://img.shields.io/badge/targets-Linux%20%7C%20WASM%20%7C%20Termux-lightgrey]
+<p>
+  <img src="https://img.shields.io/badge/Rust-1.87%2B-orange?logo=rust" alt="Rust 1.87+" />
+  <img src="https://img.shields.io/badge/edition-2024-blue" alt="Edition 2024" />
+  <img src="https://img.shields.io/badge/targets-Linux%20%7C%20WASM%20%7C%20Termux-lightgrey" alt="Targets" />
+</p>
 
 A clean-room **GameMaker Studio 2** bytecode runtime written in Rust. It loads a game's original `data.win` / `game.unx` / `game.ios` archive and executes its GML bytecode natively—on desktop (SDL2 + `wgpu`), in the browser (WebAssembly), or headlessly for testing and profiling.
 
 The primary target is **DELTARUNE**, with broader support for GMS2 bytecode revisions 13–17.
 
-> **Note:** Unofficial project in active development. No game files or assets are included—you need your own legal copy of the game.
-
+> [!NOTE]
+> Unofficial project in active development. No game files or assets are included—you need your own legal copy of the game.
 ## Compatibility
 
 | Target | Status | Notes |
