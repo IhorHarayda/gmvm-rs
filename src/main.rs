@@ -223,9 +223,72 @@ fn resolve_game_archive(path: &Path) -> Result<PathBuf> {
     )))
 }
 
+#[cfg(feature = "window")]
+fn find_archive_in_dir_direct(dir: &Path) -> Option<PathBuf> {
+    const PREFERRED: &[&str] = &["data.win", "game.unx", "game.ios", "game.droid"];
+    for name in PREFERRED {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    let mut found = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file() {
+                let low = p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if low.ends_with(".win")
+                    || low.ends_with(".unx")
+                    || low.ends_with(".ios")
+                    || low.ends_with(".droid")
+                {
+                    found.push(p);
+                }
+            }
+        }
+    }
+    (found.len() == 1).then(|| found.remove(0))
+}
+
+#[cfg(feature = "window")]
+fn discover_adjacent_game_archive() -> Option<PathBuf> {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            if let Some(found) = find_archive_in_dir_direct(exe_dir) {
+                return Some(found);
+            }
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        if let Some(found) = find_archive_in_dir_direct(&cwd) {
+            return Some(found);
+        }
+    }
+    None
+}
+
 fn run() -> Result<()> {
     let mut args = std::env::args().skip(1);
-    let raw_first = args.next().unwrap_or_else(|| "help".into());
+    let raw_first = match args.next() {
+        Some(arg) => arg,
+        None => {
+            #[cfg(feature = "window")]
+            if let Some(archive) = discover_adjacent_game_archive() {
+                archive.to_string_lossy().into_owned()
+            } else {
+                "help".into()
+            }
+            #[cfg(not(feature = "window"))]
+            {
+                "help".into()
+            }
+        }
+    };
 
     if matches!(raw_first.as_str(), "--help" | "-h" | "help") {
         if let Some(topic) = args.next() {
@@ -918,16 +981,37 @@ impl PlayerSession {
             self.set_toast("QT6 OVERLAY NOT FOUND");
             return;
         };
-        let mut cmd = std::process::Command::new("python3");
-        cmd.arg(&script).arg("--game").arg(game_title);
-        if let Ok(exe) = std::env::current_exe() {
-            cmd.arg("--binary").arg(exe);
+        let exe_opt = std::env::current_exe().ok();
+        #[cfg(target_os = "windows")]
+        let py_candidates: &[&str] = &["pythonw", "python", "py"];
+        #[cfg(not(target_os = "windows"))]
+        let py_candidates: &[&str] = &["python3", "python"];
+        let mut last_err = None;
+        let mut spawned = None;
+        for py in py_candidates {
+            let mut cmd = std::process::Command::new(py);
+            cmd.arg(&script).arg("--game").arg(game_title);
+            if let Some(exe) = &exe_opt {
+                cmd.arg("--binary").arg(exe);
+            }
+            match cmd.spawn() {
+                Ok(child) => {
+                    spawned = Some(child);
+                    break;
+                }
+                Err(err) => {
+                    last_err = Some(err);
+                }
+            }
         }
-        match cmd.spawn() {
-            Ok(child) => {
+        match spawned {
+            Some(child) => {
                 self.overlay_child = Some(child);
             }
-            Err(err) => {
+            None => {
+                let err = last_err
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| "python not found".into());
                 eprintln!("gmvm: failed to launch Qt6 overlay ({err}); install PyQt6 or PySide6");
                 self.set_toast("QT6 OVERLAY ERROR");
             }
@@ -961,6 +1045,58 @@ impl PlayerSession {
 }
 
 #[cfg(feature = "window")]
+const EMBEDDED_QT6_FILES: &[(&str, &[u8])] = &[
+    ("gmvm_overlay.py", include_bytes!("../qt6/gmvm_overlay.py")),
+    ("assets/check.svg", include_bytes!("../qt6/assets/check.svg")),
+    (
+        "assets/chevron_down.svg",
+        include_bytes!("../qt6/assets/chevron_down.svg"),
+    ),
+    (
+        "assets/chevron_up.svg",
+        include_bytes!("../qt6/assets/chevron_up.svg"),
+    ),
+    (
+        "assets/gmvm_logo.svg",
+        include_bytes!("../qt6/assets/gmvm_logo.svg"),
+    ),
+];
+
+#[cfg(feature = "window")]
+fn qt6_overlay_cache_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        return PathBuf::from(local).join("gmvm").join("qt6");
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME") {
+            return PathBuf::from(xdg).join("gmvm").join("qt6");
+        }
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home).join(".cache").join("gmvm").join("qt6");
+        }
+    }
+    std::env::temp_dir().join("gmvm-qt6")
+}
+
+#[cfg(feature = "window")]
+fn materialize_embedded_qt6_overlay() -> Option<PathBuf> {
+    let base = qt6_overlay_cache_dir();
+    for &(rel, bytes) in EMBEDDED_QT6_FILES {
+        let dst = base.join(rel);
+        if let Some(parent) = dst.parent() {
+            std::fs::create_dir_all(parent).ok()?;
+        }
+        let up_to_date = std::fs::read(&dst).map(|cur| cur == bytes).unwrap_or(false);
+        if !up_to_date {
+            std::fs::write(&dst, bytes).ok()?;
+        }
+    }
+    Some(base.join("gmvm_overlay.py"))
+}
+
+#[cfg(feature = "window")]
 fn find_qt6_overlay_script() -> Option<PathBuf> {
     let cwd = PathBuf::from("qt6/gmvm_overlay.py");
     if cwd.is_file() {
@@ -974,7 +1110,7 @@ fn find_qt6_overlay_script() -> Option<PathBuf> {
             }
         }
     }
-    None
+    materialize_embedded_qt6_overlay()
 }
 
 #[cfg(feature = "window")]
