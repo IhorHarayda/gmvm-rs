@@ -1,0 +1,10 @@
+/target/
+/game-data/
+/DELTARUNE/
+*.win
+*.unx
+*.ios
+audiogroup*.dat
+.DS_Store
+__pycache__/
+/web/pkg/

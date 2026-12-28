@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link id="favicon" rel="icon" href="data:," />
+  <title>gmvm-rs 26.12.21 Web Player</title>
+  <style>
+    :root {
+      --bg: #0d0f14;
+      --panel: #161a23;
+      --border: #262c3a;
+      --text: #e6ebf5;
+      --muted: #8b95a8;
+      --accent: #5b8cff;
+      --accent-hover: #739dff;
+      --danger: #ff5c72;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      z-index: 10;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .game-icon {
+      display: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 4px;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      object-fit: contain;
+      background: #000;
+    }
+    .game-icon.visible {
+      display: inline-block;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(91, 140, 255, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    button, .file-btn, select {
+      background: #202634;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      user-select: none;
+      display: inline-block;
+    }
+    button:hover, .file-btn:hover, select:hover {
+      background: #2a3142;
+      border-color: #3a445b;
+    }
+    button.primary, .file-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    button.primary:hover, .file-btn.primary:hover {
+      background: var(--accent-hover);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    #file-input, #dir-input, #zip-input, #import-saves-input { display: none; }
+    .stats {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--muted);
+      margin-left: 4px;
+    }
+    main {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: #000;
+    }
+    #screen {
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      background: #000;
+      outline: none;
+    }
+    #dropzone {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: radial-gradient(circle at center, #151926 0%, #0b0d12 100%);
+      padding: 20px;
+      text-align: center;
+      transition: background 0.15s;
+    }
+    #dropzone.dragover {
+      background: radial-gradient(circle at center, #1d2742 0%, #0d1220 100%);
+      outline: 2px dashed var(--accent);
+      outline-offset: -14px;
+    }
+    #dropzone.hidden { display: none; }
+    .drop-title {
+      font-size: 19px;
+      font-weight: 700;
+    }
+    .drop-sub {
+      font-size: 13px;
+      color: var(--muted);
+      max-width: 500px;
+      line-height: 1.5;
+    }
+    .drop-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    #error-banner {
+      display: none;
+      background: rgba(255, 92, 114, 0.15);
+      border-top: 1px solid var(--danger);
+      color: #ffb3be;
+      padding: 8px 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+    }
+    #log-drawer {
+      display: none;
+      height: 150px;
+      background: #0c0e13;
+      border-top: 1px solid var(--border);
+      padding: 8px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: #b9c4d8;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    #log-drawer.open { display: block; }
+    #touch-controls {
+      display: none;
+      position: absolute;
+      inset: auto 0 12px 0;
+      padding: 0 16px;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 5;
+    }
+    #touch-controls.visible { display: flex; }
+    .joystick-base {
+      position: relative;
+      width: 148px;
+      height: 148px;
+      border-radius: 50%;
+      background: radial-gradient(circle at center, rgba(32, 38, 52, 0.55) 0%, rgba(20, 24, 34, 0.78) 100%);
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(91, 140, 255, 0.12);
+      pointer-events: auto;
+      touch-action: none;
+      user-select: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .joystick-base.active {
+      border-color: rgba(91, 140, 255, 0.65);
+    }
+    .joystick-ring {
+      position: absolute;
+      inset: 8px;
+      border-radius: 50%;
+      border: 1px dashed rgba(255, 255, 255, 0.12);
+      pointer-events: none;
+    }
+    .joy-dir {
+      position: absolute;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.32);
+      transition: color 0.06s ease;
+      pointer-events: none;
+      line-height: 1;
+    }
+    .joy-dir.on { color: rgba(130, 175, 255, 0.95); }
+    .joy-up { top: 4px; left: 50%; transform: translateX(-50%); }
+    .joy-down { bottom: 4px; left: 50%; transform: translateX(-50%); }
+    .joy-left { left: 5px; top: 50%; transform: translateY(-50%); }
+    .joy-right { right: 5px; top: 50%; transform: translateY(-50%); }
+    .joystick-knob {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, rgba(118, 160, 255, 0.92), rgba(52, 82, 160, 0.88));
+      border: 2px solid rgba(255, 255, 255, 0.42);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+      transform: translate3d(0, 0, 0);
+      will-change: transform;
+    }
+    .action-grid {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      pointer-events: auto;
+    }
+    .action-grid .tbtn {
+      width: 54px;
+      height: 54px;
+    }
+    .tbtn {
+      background: rgba(32, 38, 52, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #fff;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      user-select: none;
+    }
+    .tbtn:active, .tbtn.active {
+      background: rgba(91, 140, 255, 0.78);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img id="game-icon" class="game-icon" alt="" />
+      <span id="game-title">gmvm-rs</span>
+      <span class="badge">v26.12.21 · WASM</span>
+      <span class="stats" id="stats">Очікування гри…</span>
+    </div>
+    <div class="controls">
+      <select id="server-game-select" title="Гра / Глава (gmvm serve)" style="display:none"></select>
+      <select id="renderer-select" title="Рендерер">
+        <option value="webgpu">WebGPU</option>
+        <option value="webgl">WebGL</option>
+        <option value="canvas">Canvas</option>
+      </select>
+      <button id="btn-pause" disabled>Пауза</button>
+      <button id="btn-mute" disabled>Звук: Увімк</button>
+      <button id="btn-touch">Геймпад</button>
+      <button id="btn-export-saves" title="Зберегти копію сейвів з IndexedDB">Сейви ↓</button>
+      <label class="file-btn" for="import-saves-input" title="Імпортувати сейви (.json або filech* / dr.ini)">Сейви ↑</label>
+      <input id="import-saves-input" type="file" multiple hidden />
+      <button id="btn-logs">Логи</button>
+      <button id="btn-fs" disabled>Екран</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <canvas id="screen" tabindex="0"></canvas>
+
+    <div id="dropzone">
+      <div class="drop-title">Оберіть архів .zip, папку гри або data.win / game.ios</div>
+      <div class="drop-sub">
+        Для Android найзручніше завантажити <b>.zip архів</b> із папкою гри (тоді завантажаться і <code>lang/</code>, і <code>mus/</code>, і всі глави).
+        На ПК також працює вибір папки або drag-and-drop.
+      </div>
+      <div class="drop-actions">
+        <label class="file-btn primary" for="zip-input">Обрати .zip з грою</label>
+        <input id="zip-input" type="file" accept=".zip,application/zip" hidden />
+        <label class="file-btn" for="dir-input">Обрати папку гри</label>
+        <input id="dir-input" type="file" webkitdirectory directory multiple hidden />
+        <label class="file-btn" for="file-input">Обрати файл(и)</label>
+        <input id="file-input" type="file" accept=".win,.ios,.unx,.droid,.bin" multiple hidden />
+      </div>
+    </div>
+
+    <div id="touch-controls">
+      <div id="touch-joystick" class="joystick-base" aria-label="Джойстик">
+        <div class="joystick-ring">
+          <span class="joy-dir joy-up" data-dir="up">▲</span>
+          <span class="joy-dir joy-down" data-dir="down">▼</span>
+          <span class="joy-dir joy-left" data-dir="left">◀</span>
+          <span class="joy-dir joy-right" data-dir="right">▶</span>
+        </div>
+        <div id="joystick-knob" class="joystick-knob"></div>
+      </div>
+      <div class="action-grid">
+        <button class="tbtn" data-vk="67">C</button>
+        <button class="tbtn" data-vk="88">X</button>
+        <button class="tbtn" data-vk="90">Z</button>
+      </div>
+    </div>
+  </main>
+
+  <div id="error-banner"></div>
+  <div id="log-drawer"></div>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.getRegistrations().then((regs) => {
+        for (const r of regs) r.unregister();
+      }).catch(() => {});
+    }
+  </script>
+  <script type="module" src="./app.js?v=26.12.21"></script>
+</body>
+</html>
