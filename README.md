@@ -1,70 +1,90 @@
 # gmvm-rs
 
-A GameMaker Studio 2 bytecode runtime written in Rust. It loads a game's own `data.win` and runs its GML bytecode. The main target is DELTARUNE.
+[https://img.shields.io/badge/Rust-1.87%2B-orange?logo=rust]
+[https://img.shields.io/badge/edition-2024-blue]
+[https://img.shields.io/badge/targets-Linux%20%7C%20WASM%20%7C%20Termux-lightgrey]
 
-This is an unofficial project and it is still in development. No game files are included: you need your own copy of the game.
+A clean-room **GameMaker Studio 2** bytecode runtime written in Rust. It loads a game's original `data.win` / `game.unx` / `game.ios` archive and executes its GML bytecode natively—on desktop (SDL2 + `wgpu`), in the browser (WebAssembly), or headlessly for testing and profiling.
 
-## What's inside
+The primary target is **DELTARUNE**, with broader support for GMS2 bytecode revisions 13–17.
 
-- **Player** (`play`): SDL2 window with wgpu rendering, audio, gamepad and rebindable hotkeys
-- **Headless runner** (`run`): tests, input replays, frame dumps and profiling
-- **Web player** (`serve`, `pack`): WebAssembly build in `web/`
-- **Decompiler** (`decompile`): exports a GameMaker LTS 2026 project
-- **Save converter** (`saves`): web JSON backups to PC files and back
-- **Inspection** (`info`, `disasm`, `call`)
-- **Qt6 launcher and in-game overlay** (`qt6/gmvm_overlay.py`)
+> **Note:** Unofficial project in active development. No game files or assets are included—you need your own legal copy of the game.
 
-The bytecode decoder handles revisions 13 to 17. Native YYC exports are not supported.
+## Compatibility
+
+| Target | Status | Notes |
+| --- | --- | --- |
+| **DELTARUNE Chapter 1–3** | Playable end-to-end | Verified through main & secret routes |
+| **DELTARUNE Chapter 4** | Playable (live playtesting) | Actively tested; visual & runtime fixes landing regularly |
+| **Other GMS2 games (BC 13–17)** | Experimental | Native YYC exports are not supported |
+
+## Features
+
+- **Desktop Player (`play`)** — SDL2 window with `wgpu` GPU-accelerated rendering (Vulkan / Metal / DX12) and software fallback, Ogg Vorbis / WAV audio, gamepad support, and rebindable hotkeys.
+- **Web Player (`serve`, `pack`)** — Self-contained WebAssembly build in `web/` with local HTTP server and single-bundle packager.
+- **Native Decompiler (`decompile`)** — Exports `data.win` archives into GameMaker LTS 2026 `.yyp`/`.yy` projects or inspects individual scripts (`--only-code`).
+- **Qt6 Launcher & In-Game Overlay (`qt6/gmvm_overlay.py`)** — Desktop launcher and live F1 overlay for settings, hotkeys, and tools.
+- **Headless Runner (`run`)** — Deterministic automated runs, input replays, PNG frame dumps, and performance profiling without a window.
+- **Save Converter (`saves`)** — Convert between Web player JSON save backups and native PC save files.
+- **Archive Inspection (`info`, `disasm`, `call`)** — Inspect chunks, disassemble GML bytecode, and invoke scripts directly from the CLI.
 
 ## Requirements
 
-- Rust 1.87 or newer (edition 2024)
-- SDL2 development package for the window build (`libsdl2-dev` on Debian and Ubuntu)
-- Optional: Python 3 with PyQt6 or PySide6 for the Qt6 interface
-- Optional: `wasm32-unknown-unknown` target for the web build
+- **Rust 1.87+** (edition 2024)
+- **SDL2** development libraries for the desktop player (`libsdl2-dev` on Debian/Ubuntu, `sdl2` on Arch/Fedora)
+- *Optional:* Python 3 with `PyQt6` or `PySide6` for the Qt6 launcher and overlay
+- *Optional:* `wasm32-unknown-unknown` target + `wasm-bindgen-cli` for the Web player
 
-## Build and run
+## Build & Run
 
 ```sh
 cargo build --release
+
+# Launch a DELTARUNE installation directory directly
 ./target/release/gmvm /path/to/DELTARUNE
+
+# Or run a specific data.win with custom scale and volume
 ./target/release/gmvm play /path/to/data.win --scale 2 --volume 80%
 ```
 
-Keep the game's directories and sidecar files (`audiogroup*.dat`, `mus/`, `lang/`) next to `data.win`.
+Keep the game's sidecar files and folders (`audiogroup*.dat`, `mus/`, `lang/`) next to `data.win`.
 
-Without SDL2 (no `play` command):
+**Headless / CLI-only build (no SDL2 required):**
 
 ```sh
 cargo build --release --no-default-features
 ```
 
-Web player (builds the WASM bundle and starts a local server):
+**Web player (builds the WASM bundle and starts a local server):**
 
 ```sh
 ./build_web.sh
 ```
 
-Run `gmvm <command> --help` for the options of each command.
+Run `gmvm <command> --help` to see all options for any subcommand.
 
-## Hotkeys
+## Default Hotkeys
 
 | Key | Action |
 | --- | --- |
-| F1 | Qt6 overlay |
-| F2 | Pause / resume |
-| F3 | FPS overlay |
-| F8 | Mute / unmute |
-| F11 | Fullscreen |
-| F12 | Screenshot (PNG) |
-| Tab | Hold for 4x fast-forward |
+| `F1` | Toggle Qt6 overlay |
+| `F2` | Pause / resume |
+| `F3` | FPS overlay |
+| `F8` | Mute / unmute |
+| `F11` | Toggle fullscreen |
+| `F12` | Save screenshot (PNG) |
+| `Tab` | Hold for 4x fast-forward |
 
-Rebind them in the overlay or in `~/.config/gmvm/hotkeys.json`.
+Hotkeys can be rebound in the Qt6 overlay or edited directly in `~/.config/gmvm/hotkeys.json`.
 
-## Development
+## Development & Testing
 
 ```sh
-cargo test                                      # needs SDL2
-cargo test --no-default-features                # headless
-cargo run --example make_demo -- demo.win       # small demo archive, no game needed
+cargo test                                # Full suite (requires SDL2)
+cargo test --no-default-features          # Headless unit & integration tests
+cargo run --example make_demo -- demo.win # Generate a small test archive (no game files needed)
 ```
+
+## Disclaimer
+
+`gmvm-rs` is an independent, clean-room implementation and is not affiliated with or endorsed by YoYo Games, Opera, or Toby Fox. All trademarks and game assets belong to their respective owners.
