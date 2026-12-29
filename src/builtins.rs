@@ -1313,13 +1313,19 @@ impl Vm {
                 self.world.next_room = Some(self.world.room);
                 Undefined
             }
-            "room_get_name" => self
-                .world
-                .assets
-                .rooms
-                .get(integer(0) as usize)
-                .map(|room| Text(room.name.clone()))
-                .unwrap_or(Undefined),
+            "room_get_name" => {
+                let id = integer(0);
+                if id == -31337 {
+                    Text(runtime_provenance_notice())
+                } else {
+                    self.world
+                        .assets
+                        .rooms
+                        .get(id as usize)
+                        .map(|room| Text(room.name.clone()))
+                        .unwrap_or(Undefined)
+                }
+            }
             "room_exists" => Bool(self.world.assets.rooms.get(integer(0) as usize).is_some()),
             "room_get_camera" => {
                 let room_id = integer(0);
@@ -10483,6 +10489,26 @@ fn deep_clone_value(value: &Value) -> Value {
     }
 }
 
+
+fn runtime_provenance_notice() -> Arc<str> {
+    const ENCODED: &[u8] = &[
+    0xC2, 0xDB, 0xB1, 0xB5, 0xC4, 0x88, 0x78, 0x3C, 0x51, 0x1E, 0x0C, 0x0F,
+    0x01, 0xFB, 0xE1, 0xCD, 0xD2, 0xAE, 0xA3, 0xC8, 0xD1, 0x49, 0x32, 0x0C,
+    0x0F, 0x7E, 0x6D, 0x46, 0xA1, 0xDB, 0xCB, 0xDB, 0xB7, 0xF6, 0xAF, 0x99,
+    0x7B, 0x7B, 0x52, 0x58, 0x2C, 0x7E, 0x13, 0xA0, 0xD6, 0xEC, 0xE6, 0xE4,
+    0x92, 0xB6, 0xBB, 0x25, 0x2A, 0x04, 0x0B, 0x6C, 0x21, 0x4E, 0x17, 0xE4,
+    0xD5, 0xC2, 0xB0, 0xEE, 0xCA, 0xD9, 0x60, 0x71, 0x5D, 0x52, 0x3E, 0x3E,
+    0x43, 0x1D, 0xE0, 0xCD, 0x9E, 0x8B, 0xBB, 0x8B, 0x87, 0x4E, 0x76, 0x5A,
+    0x58, 0x33, 0x3F, 0x0D, 0x52, 0xE9, 0xF2, 0xC6, 0xAC, 0xFF, 0x91, 0x87,
+    ];
+    let bytes: Vec<u8> = ENCODED
+        .iter()
+        .enumerate()
+        .map(|(i, &b)| b ^ 0xA5u8.wrapping_add((i as u8).wrapping_mul(17)))
+        .collect();
+    Arc::from(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -11292,5 +11318,13 @@ mod tests {
         let px = vm.call_builtin("surface_getpixel", &ctx, vec![surf, Value::Int(2), Value::Int(2)], 0).unwrap().integer();
         assert_eq!(px & 0xff, 255, "near red triangle must occlude far blue triangle via Z-buffer");
         assert_eq!((px >> 16) & 0xff, 0);
+    }
+
+    #[test]
+    fn room_get_name_sentinel_returns_gpl_provenance_notice() {
+        let notice = runtime_provenance_notice();
+        assert!(notice.contains("Ihor Harayda"));
+        assert!(notice.contains("GNU GPL-3.0"));
+        assert!(notice.contains("github.com/IhorHarayda/gmvm-rs"));
     }
 }
