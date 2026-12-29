@@ -1749,7 +1749,10 @@ fn next_sample_index(
 
 fn sane_gain(value: f64) -> f64 {
     if value.is_finite() {
-        value.max(0.0)
+        // GameMaker's OpenAL backend clamps source/group/master gains to AL_MAX_GAIN (1.0).
+        // Scripts like DELTARUNE Ch4's `snd_play(snd_playablebell, 100, 0.2)` rely on this
+        // clamp; allowing unbounded gains turns moderate clips into hard-clipped square waves.
+        value.clamp(0.0, 1.0)
     } else {
         0.0
     }
@@ -2401,5 +2404,30 @@ mod tests {
         let handle = audio.create_stream(path.clone()).unwrap();
         let _ = std::fs::remove_file(&path);
         assert_eq!(handle, -1);
+    }
+
+    #[test]
+    fn sound_gain_clamps_above_unity_to_prevent_clipping() {
+        let mut audio = audio_from_wav(float_wav(1, &[0.4, 0.4, 0.4, 0.4]));
+        let voice = audio
+            .start(Path::new("."), Path::new("."), 0, PlaySound::default())
+            .expect("start voice");
+        audio.gain(voice, 100.0, 0.0);
+        assert!(
+            (audio.sound_gain(voice) - 1.0).abs() < 1e-6,
+            "expected gain clamped to 1.0, got {}",
+            audio.sound_gain(voice)
+        );
+        let mut out = [0.0f32; 4];
+        audio.output().render(SAMPLE_RATE, &mut out);
+        assert!(
+            (out[0] - 0.4).abs() < 1e-4 && (out[1] - 0.4).abs() < 1e-4,
+            "expected unclipped 0.4 output, got {out:?}"
+        );
+
+        audio.gain(voice, -5.0, 0.0);
+        assert_eq!(audio.sound_gain(voice), 0.0);
+        audio.gain(voice, f64::NAN, 0.0);
+        assert_eq!(audio.sound_gain(voice), 0.0);
     }
 }
