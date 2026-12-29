@@ -21,6 +21,33 @@ The primary target is **DELTARUNE**, with broader support for GMS2 bytecode revi
 | **DELTARUNE Chapter 5** | Playable (testing soon) | Not tested yet, but it should work end-to-end with some minor graphics glitches  |
 | **Other GMS2 games (BC 13–17)** | Experimental | Native YYC exports are not supported |
 
+## Screenshots
+
+Running **DELTARUNE Chapter 4** natively in `gmvm-rs` (`wgpu` GPU-accelerated backend):
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/ch4_gerson_battle.png" alt="Susie vs Gerson battle" width="420" /><br />
+      <sub>Susie vs Gerson (Green Soul battle)</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/ch4_third_sanctuary.png" alt="Third Sanctuary staircase" width="420" /><br />
+      <sub>Third Sanctuary (stained-glass windows &amp; parallax)</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/ch4_roaring_prophecy.png" alt="Roaring prophecy panel" width="420" /><br />
+      <sub>Roaring prophecy (shaders &amp; floor reflections)</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/ch4_the_girl_prophecy.png" alt="Prophecy panel and dialogue" width="420" /><br />
+      <sub>Prophecy shader &amp; dialogue rendering</sub>
+    </td>
+  </tr>
+</table>
+
 ## Features
 
 - **Desktop Player (`play`)** — SDL2 window with `wgpu` GPU-accelerated rendering (Vulkan / Metal / DX12) and software fallback, Ogg Vorbis / WAV audio, gamepad support, and rebindable hotkeys.
