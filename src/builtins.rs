@@ -11016,22 +11016,46 @@ mod tests {
         assert!(!vm.call_builtin("keyboard_check", &ctx, vec![Value::Int(90)], 0).unwrap().truth());
         assert!(vm.call_builtin("keyboard_check_released", &ctx, vec![Value::Int(90)], 0).unwrap().truth());
 
-        // 7. camera_create() does not clobber room view camera slot 0
+        // 7. camera ID 0 is reserved for camera_get_default() (room size),
+        // room view cameras use 1..=8, and camera_create() starts at 9+
+        assert_eq!(
+            vm.call_builtin("camera_get_default", &ctx, vec![], 0)
+                .unwrap()
+                .id(),
+            0
+        );
         let user_cam = vm.call_builtin("camera_create", &ctx, vec![], 0).unwrap().id();
-        assert!(user_cam >= 8);
-        vm.world.render.set_room_camera(
+        assert!(user_cam >= 9);
+        vm.world.render.set_default_camera(crate::render_state::Camera {
+            width: 640.0,
+            height: 240.0,
+            ..Default::default()
+        });
+        let room_cam = vm.world.render.set_room_camera(
             0,
             crate::render_state::Camera {
-                width: 640.0,
-                height: 480.0,
+                width: 320.0,
+                height: 240.0,
                 ..Default::default()
             },
         );
+        assert_eq!(room_cam, 1);
         assert_eq!(
             vm.call_builtin("camera_get_view_width", &ctx, vec![Value::Int(0)], 0)
                 .unwrap()
                 .real(),
             640.0
+        );
+        assert_eq!(
+            vm.call_builtin(
+                "camera_get_view_width",
+                &ctx,
+                vec![Value::Int(room_cam)],
+                0
+            )
+            .unwrap()
+            .real(),
+            320.0
         );
 
         // 8. NineSlice Repeat tilemode (like bg_schoollobby_floor) tiles instead of stretching

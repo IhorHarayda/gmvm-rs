@@ -5383,6 +5383,11 @@ impl Vm {
         for id in self.world.render.room_cameras.drain(..) {
             self.world.render.cameras.remove(&id);
         }
+        self.world.render.set_default_camera(Camera {
+            width: f64::from(definition.width.max(1)),
+            height: f64::from(definition.height.max(1)),
+            ..Camera::default()
+        });
 
         if let Some(saved) = self.world.persistent_rooms.remove(&room) {
             self.world.layers = saved.layers;

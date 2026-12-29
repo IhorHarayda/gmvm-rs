@@ -321,11 +321,14 @@ pub(crate) struct RenderState {
 
 impl RenderState {
     pub fn new() -> Self {
+        let mut cameras = BTreeMap::new();
+        cameras.insert(0, Camera::default());
         Self {
             next_surface: 1,
-            next_camera: 8,
+            cameras,
+            next_camera: 9,
             view_surfaces: [-1; 8],
-            default_camera: -1,
+            default_camera: 0,
             active_camera: -1,
             application_surface_draw: true,
             application_surface_enabled: true,
@@ -597,14 +600,22 @@ impl RenderState {
     }
 
     pub fn create_camera(&mut self, camera: Camera) -> Result<i32> {
-        let id = self.next_camera.max(8);
+        let id = self.next_camera.max(9);
         self.next_camera = next_id(id)?;
         self.cameras.insert(id, camera);
         Ok(id)
     }
 
+    /// Updates camera ID `0` (GMS2's persistent `camera_get_default()` camera),
+    /// sized to the current room so scripts passing literal `0` (e.g.
+    /// `obj_church_night_vfx` calling `camera_get_view_width(0)`) read the
+    /// default room camera instead of `view_camera[0]`.
+    pub fn set_default_camera(&mut self, camera: Camera) {
+        self.cameras.insert(0, camera);
+    }
+
     pub fn set_room_camera(&mut self, slot: usize, camera: Camera) -> i32 {
-        let id = slot as i32;
+        let id = (slot as i32) + 1;
         self.cameras.insert(id, camera);
         self.room_cameras.push(id);
         id
