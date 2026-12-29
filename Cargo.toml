@@ -4,6 +4,7 @@ version = "26.12.21"
 edition = "2024"
 rust-version = "1.87"
 description = "A Rust runtime for GameMaker VM game archives"
+license = "GPL-3.0-or-later"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
