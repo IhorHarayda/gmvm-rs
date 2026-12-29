@@ -778,9 +778,7 @@ impl Canvas {
         let raster = self.raster;
         let normal_blend = raster.blend && raster.is_normal_blend();
         let add_blend = raster.blend && raster.is_add_blend();
-        let replace_blend =
-            raster.blend && raster.factors == [2, 1, 2, 1] && raster.equations == [1, 1];
-        if uniform && (normal_blend || add_blend || replace_blend) && colors[0][3] == 0 {
+        if uniform && (normal_blend || add_blend) && colors[0][3] == 0 {
             return;
         }
         let fast_uniform = uniform
@@ -1508,7 +1506,7 @@ impl Canvas {
         let subtract_blend = raster.blend && raster.is_subtract_blend();
         let replace_blend =
             raster.blend && raster.factors == [2, 1, 2, 1] && raster.equations == [1, 1];
-        if uniform && (normal_blend || add_blend || replace_blend) && colors[0][3] == 0 {
+        if uniform && (normal_blend || add_blend) && colors[0][3] == 0 {
             return;
         }
         let full_mask = raster.color_mask == [true; 4];
@@ -1517,7 +1515,7 @@ impl Canvas {
             && !raster.alpha_test
             && raster.fog.is_none()
             && (full_mask || rgb_only_mask)
-            && (normal_blend || add_blend || multiply_blend || subtract_blend || !raster.blend)
+            && (normal_blend || add_blend || multiply_blend || subtract_blend || replace_blend || !raster.blend)
         {
             if let Some([ia, id, itx, ity]) = self.projection.axis_aligned_inverse() {
                 if ia != 0.0 && xs.start < xs.end && ys.start < ys.end {
@@ -1589,7 +1587,7 @@ impl Canvas {
                         // SAFETY: Every `ri` maps to a strictly distinct `y` row.
                         let dst = unsafe { dst_raw.row_slice_mut(row_start, (x1 - x0) as usize * 4) };
                         if uniform {
-                            if !raster.blend || (normal_blend && c0[3] == 255) {
+                            if !raster.blend || replace_blend || (normal_blend && c0[3] == 255) {
                                 if full_mask {
                                     fill_rgba(dst, c0);
                                 } else {
@@ -12522,6 +12520,26 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn circle_replace_blend_alpha_zero_punches_transparent_hole() {
+        // Simulates DELTARUNE Ch4 obj_church_old_man_ripple_effect_Draw_0:
+        // gpu_set_blendmode_ext(bm_one, bm_zero) draws concentric rings and then
+        // punches out the center with draw_set_alpha(0); draw_circle(...).
+        let mut canvas = Canvas::new(32, 32).unwrap();
+        canvas.clear(Color(0), 0.0);
+        canvas.raster.blend = true;
+        canvas.raster.factors = [2, 1, 2, 1]; // bm_one, bm_zero
+        canvas.raster.equations = [1, 1];
+
+        canvas.circle([16.0, 16.0], 12.0, false, Color(0x00FF00), 1.0);
+        canvas.circle([16.0, 16.0], 6.0, false, Color(0), 0.0);
+
+        // Center must be punched out to fully transparent black.
+        assert_eq!(&canvas.pixels[(16 * 32 + 16) * 4..][..4], &[0, 0, 0, 0]);
+        // Outer ring must remain solid green.
+        assert_eq!(&canvas.pixels[(7 * 32 + 16) * 4..][..4], &[0, 255, 0, 255]);
     }
 
     #[test]

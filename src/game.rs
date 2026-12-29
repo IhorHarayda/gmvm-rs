@@ -2739,6 +2739,145 @@ impl World {
         }
     }
 
+    pub fn paint_circle_filled(
+        &mut self,
+        center: [f64; 2],
+        radius: f64,
+        colors: [[u8; 4]; 2],
+    ) -> Result<()> {
+        if !radius.is_finite() || radius < 0.0 {
+            return Ok(());
+        }
+        if self.needs_gpu_batch() && radius > 0.0 {
+            let (target_id, target_size) = self.active_gpu_target_info();
+            if let Some(canvas) = self.active_canvas_ref() {
+                let viewport = [0.0, 0.0, target_size.0 as f32, target_size.1 as f32];
+                let clip = canvas.clip_rect();
+                let scissor = if clip[0] > 0
+                    || clip[1] > 0
+                    || clip[2] < target_size.0 as i32
+                    || clip[3] < target_size.1 as i32
+                {
+                    let x = clip[0].max(0) as u32;
+                    let y = clip[1].max(0) as u32;
+                    let w = (clip[2] - clip[0]).max(1) as u32;
+                    let h = (clip[3] - clip[1]).max(1) as u32;
+                    Some([x, y, w, h])
+                } else {
+                    None
+                };
+                let (world, view, proj) = if canvas.has_matrices_3d() {
+                    let cam_mats = self
+                        .render
+                        .cameras
+                        .get(&self.render.active_camera)
+                        .map(|c| (c.view_matrix, c.projection_matrix))
+                        .unwrap_or((None, None));
+                    let w = crate::gpu_cmd::f64_mat_to_f32(&self.render.matrices[2]);
+                    let v = crate::gpu_cmd::f64_mat_to_f32(
+                        &cam_mats.0.unwrap_or(self.render.matrices[0]),
+                    );
+                    let p = if let Some(pm) = cam_mats.1 {
+                        crate::gpu_cmd::f64_mat_to_f32(&pm)
+                    } else if self.render.matrices[1] != crate::render_state::IDENTITY_MATRIX {
+                        crate::gpu_cmd::f64_mat_to_f32(&self.render.matrices[1])
+                    } else {
+                        crate::gpu_cmd::projection_2d_to_mat4(
+                            canvas.projection_forward(),
+                            target_size.0,
+                            target_size.1,
+                        )
+                    };
+                    (w, v, p)
+                } else {
+                    (
+                        crate::gpu_cmd::identity_f32(),
+                        crate::gpu_cmd::identity_f32(),
+                        crate::gpu_cmd::projection_2d_to_mat4(
+                            canvas.projection_forward(),
+                            target_size.0,
+                            target_size.1,
+                        ),
+                    )
+                };
+                let steps = (self.circle_precision.clamp(4, 64) as usize).max(if radius >= 64.0 {
+                    48
+                } else {
+                    24
+                });
+                let c0 = [
+                    f32::from(colors[0][0]) / 255.0,
+                    f32::from(colors[0][1]) / 255.0,
+                    f32::from(colors[0][2]) / 255.0,
+                    f32::from(colors[0][3]) / 255.0,
+                ];
+                let c1 = [
+                    f32::from(colors[1][0]) / 255.0,
+                    f32::from(colors[1][1]) / 255.0,
+                    f32::from(colors[1][2]) / 255.0,
+                    f32::from(colors[1][3]) / 255.0,
+                ];
+                let center_v = crate::gpu_cmd::GpuVertex {
+                    pos: [center[0] as f32, center[1] as f32, 0.0],
+                    uv: [0.5, 0.5],
+                    color: c0,
+                    normal: [0.0, 0.0, 1.0],
+                };
+                let mut vertices = Vec::with_capacity(steps * 3);
+                let step_angle = std::f64::consts::TAU / steps as f64;
+                for i in 0..steps {
+                    let a0 = step_angle * i as f64;
+                    let a1 = step_angle * ((i + 1) % steps) as f64;
+                    let (s0, cos0) = a0.sin_cos();
+                    let (s1, cos1) = a1.sin_cos();
+                    let v0 = crate::gpu_cmd::GpuVertex {
+                        pos: [
+                            (center[0] + cos0 * radius) as f32,
+                            (center[1] + s0 * radius) as f32,
+                            0.0,
+                        ],
+                        uv: [(0.5 + 0.5 * cos0) as f32, (0.5 + 0.5 * s0) as f32],
+                        color: c1,
+                        normal: [0.0, 0.0, 1.0],
+                    };
+                    let v1 = crate::gpu_cmd::GpuVertex {
+                        pos: [
+                            (center[0] + cos1 * radius) as f32,
+                            (center[1] + s1 * radius) as f32,
+                            0.0,
+                        ],
+                        uv: [(0.5 + 0.5 * cos1) as f32, (0.5 + 0.5 * s1) as f32],
+                        color: c1,
+                        normal: [0.0, 0.0, 1.0],
+                    };
+                    vertices.push(center_v);
+                    vertices.push(v0);
+                    vertices.push(v1);
+                }
+                let batch = self.finalize_gpu_batch(
+                    target_id,
+                    target_size,
+                    viewport,
+                    scissor,
+                    world,
+                    view,
+                    proj,
+                    None,
+                    crate::gpu_cmd::GpuTopology::TriangleList,
+                    vertices,
+                    Vec::new(),
+                );
+                if self.dispatch_gpu_batch(batch) {
+                    return Ok(());
+                }
+            }
+        }
+        if let Some(canvas) = self.canvas_target() {
+            canvas.circle_color(center, radius, false, colors);
+        }
+        Ok(())
+    }
+
     pub fn paint_rectangle_filled(&mut self, lo: [f64; 2], hi: [f64; 2], colors: [[u8; 4]; 4]) -> Result<()> {
         if self.needs_gpu_batch() {
             let corners = [

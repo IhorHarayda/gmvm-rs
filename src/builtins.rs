@@ -1777,6 +1777,9 @@ impl Vm {
                     } else if let Some(canvas) = self.world.canvas_target() {
                         canvas.rectangle(lo, hi, true, color, alpha);
                     }
+                } else if name == "draw_circle" && !yes(3) {
+                    self.world
+                        .paint_circle_filled(a, num(2), [color.rgba(alpha); 2])?;
                 } else if let Some(canvas) = self.world.canvas_target() {
                     match name {
                         "draw_point" => canvas.line(a, a, color, alpha),
@@ -1803,6 +1806,11 @@ impl Vm {
                 let color = |i| Color(integer(i) as u32).rgba(alpha);
                 let from = [num(0), num(1)];
                 let to = [num(2), num(3)];
+                if matches!(name, "draw_circle_color" | "draw_circle_colour") && !yes(5) {
+                    self.world
+                        .paint_circle_filled(from, num(2), [color(3), color(4)])?;
+                    return Ok(Undefined);
+                }
                 if matches!(name, "draw_rectangle_color" | "draw_rectangle_colour") && !yes(8) {
                     let [l, t] = [from[0].min(to[0]), from[1].min(to[1])];
                     let [r, b] = [from[0].max(to[0]) + 1.0, from[1].max(to[1]) + 1.0];
