@@ -118,3 +118,11 @@ cargo run --example make_demo -- demo.win # Generate a small test archive (no ga
 ## Disclaimer
 
 `gmvm-rs` is an independent, clean-room implementation and is not affiliated with or endorsed by YoYo Games, Opera, or Toby Fox. All trademarks and game assets belong to their respective owners.
+
+### DELTARUNE Chapter 3
+
+| | |
+| :---: | :---: |
+| [docs/screenshots/ch3_tenna_results.png] | [docs/screenshots/ch3_tv_board.png] |
+| [docs/screenshots/ch3_sword_route.png] | [docs/screenshots/ch3_backstage_susie.png] |
+
