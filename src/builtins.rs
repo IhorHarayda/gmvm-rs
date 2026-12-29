@@ -259,11 +259,23 @@ impl Vm {
             "radtodeg" => Real(num(0).to_degrees()),
             "min" => args
                 .into_iter()
-                .reduce(|a, b| if a.real() <= b.real() { a } else { b })
+                .reduce(|a, b| {
+                    if b.real() < a.real() || a.real().is_nan() {
+                        b
+                    } else {
+                        a
+                    }
+                })
                 .unwrap_or(Undefined),
             "max" => args
                 .into_iter()
-                .reduce(|a, b| if a.real() >= b.real() { a } else { b })
+                .reduce(|a, b| {
+                    if b.real() > a.real() || a.real().is_nan() {
+                        b
+                    } else {
+                        a
+                    }
+                })
                 .unwrap_or(Undefined),
             "mean" => Real(args.iter().map(Value::real).sum::<f64>() / args.len() as f64),
             "clamp" => Real(num(0).max(num(1)).min(num(2))),
@@ -11326,5 +11338,41 @@ mod tests {
         assert!(notice.contains("Ihor Harayda"));
         assert!(notice.contains("GNU GPL-3.0"));
         assert!(notice.contains("github.com/IhorHarayda/gmvm-rs"));
+    }
+
+    #[test]
+    fn min_and_max_ignore_nan_arguments() {
+        let mut vm = test_vm();
+        let ctx = Context::default();
+        let max_ab = vm
+            .call_builtin("max", &ctx, vec![Value::Real(0.1), Value::Real(f64::NAN)], 0)
+            .unwrap()
+            .real();
+        assert!((max_ab - 0.1).abs() < 1e-12, "max(0.1, NaN) = {max_ab}");
+        let max_ba = vm
+            .call_builtin("max", &ctx, vec![Value::Real(f64::NAN), Value::Real(0.1)], 0)
+            .unwrap()
+            .real();
+        assert!((max_ba - 0.1).abs() < 1e-12, "max(NaN, 0.1) = {max_ba}");
+        let min_ab = vm
+            .call_builtin("min", &ctx, vec![Value::Real(0.1), Value::Real(f64::NAN)], 0)
+            .unwrap()
+            .real();
+        assert!((min_ab - 0.1).abs() < 1e-12, "min(0.1, NaN) = {min_ab}");
+        let min_ba = vm
+            .call_builtin("min", &ctx, vec![Value::Real(f64::NAN), Value::Real(0.1)], 0)
+            .unwrap()
+            .real();
+        assert!((min_ba - 0.1).abs() < 1e-12, "min(NaN, 0.1) = {min_ba}");
+        let max_inf = vm
+            .call_builtin(
+                "max",
+                &ctx,
+                vec![Value::Real(0.1), Value::Real(f64::INFINITY)],
+                0,
+            )
+            .unwrap()
+            .real();
+        assert!(max_inf.is_infinite() && max_inf.is_sign_positive());
     }
 }
