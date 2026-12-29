@@ -67,8 +67,8 @@ Running **DELTARUNE Chapter 4** natively in `gmvm-rs` (`wgpu` GPU-accelerated ba
       <sub>Roaring prophecy (shaders &amp; floor reflections)</sub>
     </td>
     <td align="center">
-      <img src="docs/screenshots/ch4_the_girl_prophecy.png" alt="Prophecy panel and dialogue" width="420" /><br />
-      <sub>Prophecy shader &amp; dialogue rendering</sub>
+      <img src="docs/screenshots/ch4_titan_battle.png" alt="Titan boss battle" width="420" /><br />
+      <sub>Titan boss battle (multi-layer wings &amp; darkness)</sub>
     </td>
   </tr>
 </table>

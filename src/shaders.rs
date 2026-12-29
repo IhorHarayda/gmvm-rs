@@ -1385,21 +1385,17 @@ fn prepare_shader_inner<'a>(
         }
         ShaderKind::FakeDepth => {
             let e = uf("iExtents").unwrap_or(&[]);
+            let e0 = e.first().copied().unwrap_or(0.5);
             Some(PreparedShader::FakeDepth {
-                extents: [
-                    e.first().copied().unwrap_or(0.5),
-                    e.get(1).copied().unwrap_or(0.5),
-                ],
+                extents: [e0, e.get(1).copied().unwrap_or(e0)],
                 center_x: uf1("iCenterX", 0.5),
             })
         }
         ShaderKind::FakeDepthTower => {
             let e = uf("iExtents").unwrap_or(&[]);
+            let e0 = e.first().copied().unwrap_or(0.5);
             Some(PreparedShader::FakeDepthTower {
-                extents: [
-                    e.first().copied().unwrap_or(0.5),
-                    e.get(1).copied().unwrap_or(0.5),
-                ],
+                extents: [e0, e.get(1).copied().unwrap_or(e0)],
                 offset: uf1("offset", 1.05),
             })
         }
@@ -3916,5 +3912,53 @@ mod tests {
             linear: false,
         });
         assert_eq!(px_nofade, Some([255, 255, 0, 255]));
+    }
+
+    #[test]
+    fn shd_fakedepth_single_extent_splats_to_both_sides() {
+        let graphics = Graphics::default();
+        let shader_names = vec![Arc::from("shd_fakedepth")];
+        let mut render = RenderState::default();
+        render.current_shader = 0;
+        let u_extents = render.get_or_create_uniform(0, "iExtents");
+        let u_centerx = render.get_or_create_uniform(0, "iCenterX");
+        // DELTARUNE Ch4 Titan climb backface pass sends a single float to vec2 iExtents.
+        render.set_uniform_f(u_extents, vec![0.21812]);
+        render.set_uniform_f(u_centerx, vec![0.5]);
+        let prepared = prepare_shader(&graphics, &shader_names, &render, None)
+            .expect("shd_fakedepth should prepare");
+        match prepared {
+            PreparedShader::FakeDepth { extents, center_x } => {
+                assert!((extents[0] - 0.21812).abs() < 1e-6);
+                assert!((extents[1] - 0.21812).abs() < 1e-6);
+                assert!((center_x - 0.5).abs() < 1e-6);
+            }
+            _ => panic!("expected PreparedShader::FakeDepth"),
+        }
+
+        // Opaque tower wall at x in [0.28..0.72], transparent outside (left/right windows).
+        let mut rgba = vec![0u8; 64 * 4];
+        for x in 18..46 {
+            let i = x * 4;
+            rgba[i..i + 4].copy_from_slice(&[80, 80, 80, 255]);
+        }
+        let img = crate::graphics::ImageView {
+            width: 64,
+            height: 1,
+            rgba: &rgba,
+        };
+        // Pixel on the left side outside the tower (u = 0.20, |u - 0.5| = 0.30 > 0.21812)
+        // must remain transparent instead of smearing a solid black cutout over the left window.
+        let px = prepared.shade_pixel(ShadeInput {
+            base: [0, 0, 0, 0],
+            tint: [255, 255, 255, 255],
+            atlas_uv: [0.20, 0.5],
+            frag_coord: [128.0, 240.0],
+            world_pos: [128.0, 240.0],
+            normal: [0.0; 3],
+            base_img: Some(img),
+            linear: false,
+        });
+        assert_eq!(px, Some([0, 0, 0, 0]), "left side outside iExtents must stay transparent");
     }
 }
