@@ -4789,9 +4789,19 @@ fn line_intersects_rect(p0: [f64; 2], p1: [f64; 2], r: [f64; 4]) -> bool {
     line_clip_rect(p0, p1, r).is_some()
 }
 
+/// Sub-pixel tolerance for AABB overlap tests. GameMaker's room editor often
+/// serializes integer tile scales with tiny `f32` drift (e.g. `1.00000155` or
+/// `3.00000143` on 40x40 `obj_climb_climbable` instances in DELTARUNE Ch4),
+/// which would otherwise extend `bbox_bottom` by ~0.00006–0.00016 px and cause
+/// `place_meeting` to falsely collide one full tile outside the wall.
+const COLLISION_EPSILON: f64 = 1e-3;
+
 #[inline(always)]
 pub(crate) fn overlaps(a: [f64; 4], b: [f64; 4]) -> bool {
-    a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
+    a[0] + COLLISION_EPSILON < b[2]
+        && a[2] > b[0] + COLLISION_EPSILON
+        && a[1] + COLLISION_EPSILON < b[3]
+        && a[3] > b[1] + COLLISION_EPSILON
 }
 
 
@@ -10620,6 +10630,74 @@ mod tests {
             "expected direction 180.0 when moving left along path, got {}",
             inst.direction
         );
+    }
+
+    #[test]
+    fn overlaps_ignores_subpixel_f32_room_scale_drift() {
+        let mut vm = empty_test_vm();
+        // 40x40 climbable wall tile (spr_climb_climbabletile: bbox 0..39, origin 0,0)
+        let wall_spr = vm
+            .world
+            .assets
+            .graphics
+            .new_sprite(crate::graphics::Canvas::new(40, 40).unwrap(), [0.0, 0.0])
+            .unwrap();
+        vm.world
+            .assets
+            .graphics
+            .set_sprite_bbox(wall_spr, [0, 0, 39, 39])
+            .unwrap();
+        // Kris climb mask (spr_kris_climb_new_mask: bbox 5..24, 13..32, origin 15,23, scale 2 -> [-20..20])
+        let kris_spr = vm
+            .world
+            .assets
+            .graphics
+            .new_sprite(crate::graphics::Canvas::new(29, 42).unwrap(), [15.0, 23.0])
+            .unwrap();
+        vm.world
+            .assets
+            .graphics
+            .set_sprite_bbox(kris_spr, [5, 13, 24, 32])
+            .unwrap();
+
+        vm.world.assets.objects = vec![
+            make_object("obj_climb_climbable", None),
+            make_object("obj_climb_kris", None),
+        ];
+        let (event_objects, any_col) = precompute_object_tables(&mut vm.world.assets.objects);
+        vm.world.assets.event_objects = event_objects;
+        vm.world.assets.any_collision_events = any_col;
+        vm.world.ensure_count_tables();
+
+        let wall_id = vm.spawn(2440.0, 3360.0, 0, None, 0).unwrap();
+        let wall = vm.world.instances.get_mut(&wall_id).unwrap();
+        wall.sprite_index = wall_spr;
+        wall.image_xscale = 8.0;
+        // Actual f32 room-editor scale from room_dw_church_holywatercooler
+        wall.image_yscale = f64::from(1.00000155_f32);
+
+        let kris_id = vm.spawn(2660.0, 3380.0, 1, None, 0).unwrap();
+        let kris = vm.world.instances.get_mut(&kris_id).unwrap();
+        kris.sprite_index = kris_spr;
+        kris.image_xscale = 2.0;
+        kris.image_yscale = 2.0;
+
+        let wall_inst = vm.world.instances.get(&wall_id).unwrap();
+        let kris_inst = vm.world.instances.get(&kris_id).unwrap();
+        // On the wall row (y=3380, bounds 3360..3400): must collide.
+        assert!(vm.world.instances_collide(
+            kris_inst,
+            [2660.0, 3380.0],
+            wall_inst,
+            [2440.0, 3360.0]
+        ));
+        // One full tile below the wall (y=3420, bounds 3400..3440): must NOT collide despite 0.00006 px drift.
+        assert!(!vm.world.instances_collide(
+            kris_inst,
+            [2660.0, 3420.0],
+            wall_inst,
+            [2440.0, 3360.0]
+        ));
     }
 
     #[test]
