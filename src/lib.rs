@@ -93,7 +93,7 @@ impl Xbox360GameRuntime {
             .parent()
             .unwrap_or_else(|| Path::new(""))
             .to_path_buf();
-        vm.set_vfs_roots(root, PathBuf::from("__xbox360_saves"));
+        vm.set_vfs_roots(root, PathBuf::new());
         vm.start_game()?;
         Ok(Self { vm })
     }
