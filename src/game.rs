@@ -2475,13 +2475,44 @@ impl World {
                 }
             }
         }
-        // 3. Case-insensitive search across save_root, root, and bundle_root.
+        // 3. Check bundle root directly (handles `mus/...`, `chapter4_windows/lang/...`, `working_directory + "../mus/..."`).
+        if let Some(bundle_candidate) = Self::resolve_under_base(&self.bundle_root, path) {
+            if self.is_allowed_path(&bundle_candidate) && crate::vfs::is_file(&bundle_candidate) {
+                return Some(bundle_candidate);
+            }
+        }
+        // 4. If GML built `working_directory + "mus/foo.ogg"` -> `"chapter4_windows/mus/foo.ogg"` while
+        //    shared resources live at bundle root (`"mus/foo.ogg"`), strip the chapter root prefix and retry!
         let trimmed = normalized.trim_start_matches('/');
-        for base in [&self.save_root, &self.root, &self.bundle_root] {
-            if let Some(found) = resolve_path_ci(base, trimmed) {
-                if let Ok(canon) = crate::vfs::canonicalize(&found) {
-                    if self.is_allowed_path(&canon) && crate::vfs::is_file(&canon) {
-                        return Some(canon);
+        let root_str = crate::vfs::normalize(&self.root);
+        let stripped = if !root_str.is_empty() {
+            let prefix = format!("{root_str}/");
+            if trimmed.to_ascii_lowercase().starts_with(&prefix.to_ascii_lowercase()) {
+                Some(&trimmed[prefix.len()..])
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(rel) = stripped {
+            let rel_path = Path::new(rel);
+            for base in [&self.bundle_root, &self.root] {
+                if let Some(cand) = Self::resolve_under_base(base, rel_path) {
+                    if self.is_allowed_path(&cand) && crate::vfs::is_file(&cand) {
+                        return Some(cand);
+                    }
+                }
+            }
+        }
+        // 5. Case-insensitive search across save_root, root, and bundle_root (plus stripped prefix!).
+        for candidate_rel in [Some(trimmed), stripped].into_iter().flatten() {
+            for base in [&self.save_root, &self.root, &self.bundle_root] {
+                if let Some(found) = resolve_path_ci(base, candidate_rel) {
+                    if let Ok(canon) = crate::vfs::canonicalize(&found) {
+                        if self.is_allowed_path(&canon) && crate::vfs::is_file(&canon) {
+                            return Some(canon);
+                        }
                     }
                 }
             }
@@ -2496,6 +2527,19 @@ impl World {
             if let Some(resolved) = Self::resolve_under_base(base, path) {
                 if self.is_allowed_path(&resolved) && crate::vfs::is_dir(&resolved) {
                     return true;
+                }
+            }
+        }
+        let trimmed = normalized.trim_start_matches('/');
+        let root_str = crate::vfs::normalize(&self.root);
+        if !root_str.is_empty() {
+            let prefix = format!("{root_str}/");
+            if trimmed.to_ascii_lowercase().starts_with(&prefix.to_ascii_lowercase()) {
+                let rel = Path::new(&trimmed[prefix.len()..]);
+                if let Some(resolved) = Self::resolve_under_base(&self.bundle_root, rel) {
+                    if self.is_allowed_path(&resolved) && crate::vfs::is_dir(&resolved) {
+                        return true;
+                    }
                 }
             }
         }
@@ -4925,6 +4969,74 @@ impl Vm {
         Ok(vm)
     }
 
+    /// Low-RAM Xbox 360 streaming `data.win` loader!
+    /// Walks `FORM` chunk headers via `vfs::read_range`; when `AUDO` is the final chunk (as in every
+    /// DELTARUNE chapter, where `AUDO` is 75% of the file — up to 125 MB in Ch5!), reads ONLY the
+    /// non-`AUDO` prefix into RAM (`<= 40 MB` for Ch5 instead of `165 MB`) and indexes all `AUDO`
+    /// sounds as zero-RAM lazy VFS byte ranges!
+    pub fn read_game_from_vfs(archive_path: &Path) -> Result<Self> {
+        let mut hdr = [0u8; 8];
+        let got = crate::vfs::read_range(archive_path, 0, &mut hdr)?;
+        if got < 8 || &hdr[0..4] != b"FORM" {
+            return Err(Error::new("expected a GameMaker FORM archive"));
+        }
+        let form_len = u32::from_le_bytes([hdr[4], hdr[5], hdr[6], hdr[7]]) as u64;
+        let form_end = 8u64.saturating_add(form_len);
+        let mut pos = 8u64;
+        let mut audo_tail: Option<(u64, u64, u64)> = None; // (audo_hdr_off, data_start, data_end)
+        while pos + 8 <= form_end {
+            let mut chdr = [0u8; 8];
+            if crate::vfs::read_range(archive_path, pos, &mut chdr)? < 8 {
+                break;
+            }
+            let tag = [chdr[0], chdr[1], chdr[2], chdr[3]];
+            let len = u32::from_le_bytes([chdr[4], chdr[5], chdr[6], chdr[7]]) as u64;
+            let data_start = pos + 8;
+            let data_end = data_start.saturating_add(len);
+            if &tag == b"AUDO" && data_end == form_end {
+                audo_tail = Some((pos, data_start, data_end));
+                break;
+            }
+            pos = data_end;
+        }
+
+        if let Some((prefix_len, audo_start, audo_end)) = audo_tail {
+            let blobs = crate::audio::read_audo_ranges_from_vfs(archive_path, audo_start, audo_end)?;
+            let mut vm = {
+                let mut prefix = vec![0u8; prefix_len as usize];
+                let mut off = 0usize;
+                while off < prefix.len() {
+                    let n = crate::vfs::read_range(archive_path, off as u64, &mut prefix[off..])?;
+                    if n == 0 {
+                        return Err(Error::new("truncated FORM prefix while streaming data.win"));
+                    }
+                    off += n;
+                }
+                let archive = Archive::parse_prefix(&prefix)?;
+                let program = Program::parse(&archive)?;
+                let assets = GameAssets::parse(&archive, &program)?;
+                let mut vm = Self::new(program);
+                vm.world.assets = assets;
+                vm.world.ensure_count_tables();
+                if let Ok(id) = i32::try_from(vm.program.info.last_instance) {
+                    vm.world.next_id = INSTANCE_BASE.max(id.saturating_add(1));
+                }
+                vm.set_game_directory(PathBuf::from("."));
+                vm.world.audio = crate::audio::Audio::parse_with_blobs(&archive, &vm.program.info, blobs)?;
+                if vm.program.info.version[0] < 2 {
+                    vm.world.render.forced_depth = Some(0);
+                }
+                vm
+            };
+            let _ = &mut vm;
+            return Ok(vm);
+        }
+
+        // Fallback if AUDO is not the last chunk: load whole file and free immediately.
+        let bytes = crate::vfs::read(archive_path)?;
+        Self::read_game(&bytes)
+    }
+
     pub fn save_namespace(&self) -> String {
         shared_save_namespace(&self.program.info.name, &self.program.info.display_name)
     }
@@ -5042,46 +5154,93 @@ impl Vm {
         let Some(request) = self.world.pending_game.take() else {
             return Ok(());
         };
-        let bytes = crate::vfs::read(&request.archive)?;
-        let mut next = Self::read_game(&bytes)?;
+        // 1. Run Game End & close INI on the outgoing chapter FIRST.
         self.world.ended = false;
         self.broadcast(7, 3, false)?;
         if let Some(ini) = self.ini.take() {
             ini.close()?;
         }
-        next.world.root = request
+
+        // 2. Preserve lightweight carry-over state, then FREE ALL heavy outgoing chapter buffers
+        //    (bytecode, textures, rooms, instances, audio clips, surfaces) BEFORE streaming the
+        //    next chapter so Xbox 360 RAM NEVER holds two chapters simultaneously!
+        let next_root = request
             .archive
             .parent()
             .unwrap_or(&self.world.root)
             .to_path_buf();
-        next.world.bundle_root = self.world.bundle_root.clone();
-        next.world.save_root = self.world.save_root.clone();
-        next.world.save_root_explicit = self.world.save_root_explicit;
-        next.world.target_os = self.world.target_os;
+        let bundle_root = self.world.bundle_root.clone();
+        let save_root = self.world.save_root.clone();
+        let save_root_explicit = self.world.save_root_explicit;
+        let target_os = self.world.target_os;
+        let fullscreen = self.world.render.fullscreen;
+        let display_size = self.world.render.display_size;
+        let window_size = self.world.render.window_size;
+        let gpu_recording = self.world.render.gpu_recording;
+        let next_gen = self.world.game_generation.saturating_add(1);
+        #[cfg(feature = "gpu")]
+        let gpu_exec = self.world.gpu_shader_exec.take().map(|mut exec| {
+            exec.reset_asset_caches();
+            exec
+        });
+        #[cfg(feature = "gpu")]
+        let gpu_init_attempted = self.world.gpu_shader_init_attempted;
+        #[cfg(feature = "gpu")]
+        let force_gpu_shaders = self.world.force_gpu_shaders;
+        let delta_time_us = self.world.delta_time_us;
+        let mut pads = std::mem::take(&mut self.world.pads);
+        pads.requeue_connected();
+        let instruction_limit = self.instruction_limit;
+        let total_instructions = self.total_instructions;
+        let debug_log = std::mem::take(&mut self.debug_log);
+        let trace = self.trace;
+        let mut old_audio = std::mem::take(&mut self.world.audio);
+        old_audio.clear();
+
+        // Drop all heavy outgoing chapter allocations right now (returns >128 KiB pages via NtFreeVirtualMemory)!
+        self.world.assets = GameAssets::default();
+        self.world.instances = Default::default();
+        self.world.order = Vec::new();
+        self.world.variables = Default::default();
+        self.world.canvas = None;
+        self.world.render = RenderState::default();
+        self.data = crate::ds::DataStructures::default();
+        self.program.strings = Vec::new();
+        self.program.codes = Vec::new();
+        self.program.chunks = Default::default();
+        self.program.bodies = Vec::new();
+        self.program.scripts = Vec::new();
+        self.program.initializers = Vec::new();
+        self.program.names = Default::default();
+        self.program.symbols = Default::default();
+
+        // 3. Stream the incoming chapter directly from `.gmpk` with lazy zero-RAM AUDO!
+        let mut next = Self::read_game_from_vfs(&request.archive)?;
+        next.world.root = next_root;
+        next.world.bundle_root = bundle_root;
+        next.world.save_root = save_root;
+        next.world.save_root_explicit = save_root_explicit;
+        next.world.target_os = target_os;
         next.world.launch_args = request.parameters;
-        next.world.render.fullscreen = self.world.render.fullscreen;
-        next.world.render.display_size = self.world.render.display_size;
-        next.world.render.window_size = self.world.render.window_size;
-        next.world.render.gpu_recording = self.world.render.gpu_recording;
-        next.world.game_generation = self.world.game_generation.saturating_add(1);
+        next.world.render.fullscreen = fullscreen;
+        next.world.render.display_size = display_size;
+        next.world.render.window_size = window_size;
+        next.world.render.gpu_recording = gpu_recording;
+        next.world.game_generation = next_gen;
         #[cfg(feature = "gpu")]
         {
-            if let Some(mut exec) = self.world.gpu_shader_exec.take() {
-                exec.reset_asset_caches();
-                next.world.gpu_shader_exec = Some(exec);
-            }
-            next.world.gpu_shader_init_attempted = self.world.gpu_shader_init_attempted;
-            next.world.force_gpu_shaders = self.world.force_gpu_shaders;
+            next.world.gpu_shader_exec = gpu_exec;
+            next.world.gpu_shader_init_attempted = gpu_init_attempted;
+            next.world.force_gpu_shaders = force_gpu_shaders;
         }
-        next.world.delta_time_us = self.world.delta_time_us;
-        next.world.pads = std::mem::take(&mut self.world.pads);
-        next.world.pads.requeue_connected();
-        next.instruction_limit = self.instruction_limit;
-        next.total_instructions = self.total_instructions;
-        next.debug_log = std::mem::take(&mut self.debug_log);
-        next.trace = self.trace;
+        next.world.delta_time_us = delta_time_us;
+        next.world.pads = pads;
+        next.instruction_limit = instruction_limit;
+        next.total_instructions = total_instructions;
+        next.debug_log = debug_log;
+        next.trace = trace;
         next.start_game()?;
-        self.world.audio.handoff_device(&mut next.world.audio);
+        old_audio.handoff_device(&mut next.world.audio);
         *self = next;
         Ok(())
     }
@@ -6736,6 +6895,7 @@ impl Vm {
                 canvas.clear(Color::BLACK, 0.0);
             }
         }
+        self.world.render.current_shader = -1;
         for view in views {
             if self.should_stop_tick_events() {
                 break;
@@ -6775,8 +6935,10 @@ impl Vm {
                     self.call_value(script, Value::Undefined, &cam_ctx, Vec::new(), 0)?;
                 }
             }
+            self.world.render.current_shader = -1;
             self.world.render.reset_targets();
         }
+        self.world.render.current_shader = -1;
         self.world
             .variables
             .insert(Arc::from("view_current"), Value::Int(0));

@@ -72,6 +72,70 @@ pub fn open_stream(path: impl AsRef<Path>) -> io::Result<GmpkFileStream> {
     arc.open_stream(&key)
 }
 
+/// Return the uncompressed size of a file in the VFS without reading its contents into RAM.
+pub fn file_size(path: impl AsRef<Path>) -> io::Result<u64> {
+    let key = normalize(&path);
+    {
+        let map = overlay_slot().lock().unwrap();
+        if let Some(actual) = find_overlay_key(&map, &key) {
+            return match map.get(actual).unwrap() {
+                Some(bytes) => Ok(bytes.len() as u64),
+                None => Err(io::Error::new(io::ErrorKind::NotFound, format!("{key} deleted"))),
+            };
+        }
+    }
+    #[cfg(not(target_os = "none"))]
+    if let Some(sdir) = save_dir_slot().read().unwrap().as_ref() {
+        let host_p = sdir.join(&key);
+        if let Ok(meta) = std::fs::metadata(&host_p) {
+            if meta.is_file() {
+                return Ok(meta.len());
+            }
+        }
+    }
+    if let Some(arc) = active_archive() {
+        if let Some(ent) = arc.find_entry(&key) {
+            return Ok(ent.uncompressed_size);
+        }
+    }
+    Err(io::Error::new(io::ErrorKind::NotFound, format!("{key} not found in Xbox 360 VFS")))
+}
+
+/// Stream a byte slice `[offset .. offset + buf.len())` directly from the VFS without allocating the whole file!
+pub fn read_range(path: impl AsRef<Path>, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
+    let key = normalize(&path);
+    {
+        let map = overlay_slot().lock().unwrap();
+        if let Some(actual) = find_overlay_key(&map, &key) {
+            return match map.get(actual).unwrap() {
+                Some(bytes) => {
+                    let start = (offset as usize).min(bytes.len());
+                    let take = (bytes.len() - start).min(buf.len());
+                    buf[..take].copy_from_slice(&bytes[start..start + take]);
+                    Ok(take)
+                }
+                None => Err(io::Error::new(io::ErrorKind::NotFound, format!("{key} deleted"))),
+            };
+        }
+    }
+    if let Some(arc) = active_archive() {
+        if let Ok(n) = arc.read_range(&key, offset, buf) {
+            return Ok(n);
+        }
+    }
+    #[cfg(not(target_os = "none"))]
+    if let Some(sdir) = save_dir_slot().read().unwrap().as_ref() {
+        let host_p = sdir.join(&key);
+        if host_p.is_file() {
+            use std::io::{Read, Seek, SeekFrom};
+            let mut f = std::fs::File::open(host_p)?;
+            f.seek(SeekFrom::Start(offset))?;
+            return f.read(buf);
+        }
+    }
+    Err(io::Error::new(io::ErrorKind::NotFound, format!("{key} not found in Xbox 360 VFS")))
+}
+
 pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
     let key = normalize(&path);
     // 1. Check writable RAM overlay first

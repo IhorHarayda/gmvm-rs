@@ -129,12 +129,8 @@ impl Xbox360GameRuntime {
     ) -> Result<Self> {
         vfs::mount_gmpk(archive);
         let norm = vfs::normalize(Path::new(entry_rel));
-        // Free the temporary raw `data.win` byte vector immediately before `start_game()`
-        // to minimize peak Xbox 360 RAM usage!
-        let mut vm = {
-            let bytes = vfs::read(Path::new(&norm))?;
-            Vm::read_game(&bytes)?
-        };
+        // Stream `data.win` with lazy zero-RAM `AUDO` so even 165 MB Chapter 5 boots under ~45 MB!
+        let mut vm = Vm::read_game_from_vfs(Path::new(&norm))?;
         let root = Path::new(&norm)
             .parent()
             .unwrap_or_else(|| Path::new(""))
@@ -255,5 +251,85 @@ mod xbox360_vfs_tests {
         // Verify gamepad remains connected after game_change!
         assert!(rt.vm.world.pads.available);
         assert!(rt.vm.world.pads.connected(0));
+    }
+
+    #[test]
+    fn deltarune_all_five_chapters_stream_and_resolve_external_resources() {
+        let pak_path = Path::new("/home/igor/Завантажене/xenia/xenia-rs/deltarune_xbox360.gmpk");
+        if !pak_path.is_file() {
+            return;
+        }
+        let arc = Arc::new(gmpk::GmpkArchive::open_file(pak_path).expect("open gmpk"));
+        let mut rt = Xbox360GameRuntime::boot_from_gmpk_with_setup(arc, "data.win", |vm| {
+            vm.update_gamepad(0, "Xbox 360 Controller", [0.0; 16], [0.0; 4]);
+        })
+        .expect("boot launcher");
+        for _ in 0..5 {
+            rt.tick_frame(33_333.3).expect("launcher tick");
+        }
+
+        // Transition sequentially through ALL 5 chapters (Ch1 -> Ch2 -> Ch3 -> Ch4 -> Ch5)
+        // proving streaming data.win + lazy AUDO + external mus/ + lang/ + audiogroup1.dat!
+        for ch in 1..=5 {
+            let dir = format!("chapter{ch}_windows");
+            rt.vm
+                .request_game_change(&dir, "-game data.win")
+                .unwrap_or_else(|e| panic!("request_game_change({dir}) failed: {e}"));
+            rt.tick_frame(33_333.3)
+                .unwrap_or_else(|e| panic!("game_change({dir}) tick failed: {e}"));
+            assert_eq!(rt.vm.world.game_generation, ch as u64);
+
+            // Verify ALL external resource path variants resolve cleanly from inside each chapter!
+            assert!(
+                rt.vm.world.read_path("mus/battle.ogg").is_some(),
+                "ch{ch}: mus/battle.ogg must resolve"
+            );
+            assert!(
+                rt.vm.world.read_path("../mus/battle.ogg").is_some(),
+                "ch{ch}: ../mus/battle.ogg must resolve"
+            );
+            assert!(
+                rt.vm
+                    .world
+                    .read_path(&format!("{dir}/mus/battle.ogg"))
+                    .is_some(),
+                "ch{ch}: working_directory + mus/battle.ogg must resolve"
+            );
+            assert!(
+                rt.vm
+                    .world
+                    .read_path(&format!("{dir}/../mus/battle.ogg"))
+                    .is_some(),
+                "ch{ch}: working_directory + ../mus/battle.ogg must resolve"
+            );
+            assert!(
+                rt.vm.world.read_path("/mus/battle.ogg").is_some(),
+                "ch{ch}: program_directory + mus/battle.ogg must resolve"
+            );
+            assert!(
+                rt.vm.world.read_path("audiogroup1.dat").is_some(),
+                "ch{ch}: audiogroup1.dat must resolve"
+            );
+            assert!(
+                rt.vm.world.read_path("lang/lang_ja.json").is_some(),
+                "ch{ch}: lang/lang_ja.json must resolve"
+            );
+            assert!(
+                rt.vm.world.dir_exists("mus") && rt.vm.world.dir_exists("../mus"),
+                "ch{ch}: mus directory must exist"
+            );
+
+            // Tick 15 real frames inside each chapter!
+            for f in 0..15 {
+                rt.tick_frame(33_333.3)
+                    .unwrap_or_else(|e| panic!("ch{ch} frame {f} tick failed: {e}"));
+            }
+            println!(
+                "Chapter {ch} OK! room={}, instances={}, window={:?}",
+                rt.vm.world.room,
+                rt.vm.world.instances.len(),
+                rt.vm.window_size()
+            );
+        }
     }
 }

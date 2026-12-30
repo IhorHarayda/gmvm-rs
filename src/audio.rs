@@ -28,9 +28,19 @@ impl Clip {
     }
 }
 
+#[derive(Clone)]
+pub(crate) enum SoundBlob {
+    Bytes(Arc<[u8]>),
+    VfsRange {
+        path: Arc<str>,
+        offset: u64,
+        len: usize,
+    },
+}
+
 struct Sound {
     name: Arc<str>,
-    data: Option<Arc<[u8]>>,
+    data: Option<SoundBlob>,
     path: Option<PathBuf>,
     group: i32,
     index: i32,
@@ -737,6 +747,18 @@ impl Default for Audio {
 
 impl Audio {
     pub fn parse(archive: &Archive<'_>, info: &crate::program::GameInfo) -> Result<Self> {
+        let blobs = read_blobs(archive)?
+            .into_iter()
+            .map(SoundBlob::Bytes)
+            .collect();
+        Self::parse_with_blobs(archive, info, blobs)
+    }
+
+    pub fn parse_with_blobs(
+        archive: &Archive<'_>,
+        info: &crate::program::GameInfo,
+        blobs: Vec<SoundBlob>,
+    ) -> Result<Self> {
         let builtin_group = i32::from(
             info.header_version[0] == 1
                 && info.header_version[1] == 0
@@ -758,7 +780,6 @@ impl Audio {
             audio.group_names.push(name);
             audio.group_paths.push(path);
         }
-        let blobs = read_blobs(archive)?;
         for pointer in archive.list(b"SOND")? {
             let mut sound = archive.at(b"SOND", pointer)?;
             let name = archive.string(sound.pointer()?)?;
@@ -821,8 +842,15 @@ impl Audio {
         let Some(input) = asset_file(root, bundle, &name) else {
             return Ok(false);
         };
-        let bytes = crate::vfs::read(input)?;
-        let blobs = read_blobs(&Archive::parse(&bytes)?)?;
+        let blobs = if let Some(streamed) = read_form_audo_ranges_from_vfs(&input)? {
+            streamed
+        } else {
+            let bytes = crate::vfs::read(&input)?;
+            read_blobs(&Archive::parse(&bytes)?)?
+                .into_iter()
+                .map(SoundBlob::Bytes)
+                .collect()
+        };
         for sound in self
             .sounds
             .iter_mut()
@@ -1194,8 +1222,17 @@ impl Audio {
         }
         let sound = self.sounds[asset as usize].as_mut().unwrap();
         if sound.clip.is_none() {
-            let clip = if let Some(bytes) = &sound.data {
-                decode(bytes)?
+            let clip = if let Some(blob) = &sound.data {
+                match blob {
+                    SoundBlob::Bytes(bytes) => decode(bytes)?,
+                    SoundBlob::VfsRange { path, offset, len } => {
+                        let mut raw = vec![0u8; *len];
+                        let got = crate::vfs::read_range(path.as_ref(), *offset, &mut raw)
+                            .map_err(|e| Error::new(format!("stream audio {}: {e}", path)))?;
+                        raw.truncate(got);
+                        decode(&raw)?
+                    }
+                }
             } else {
                 let mut candidates = sound.path.iter().cloned().chain([
                     PathBuf::from(format!("{}.ogg", sound.name)),
@@ -1777,10 +1814,100 @@ fn normalized_asset_path(name: &str) -> Option<PathBuf> {
 }
 
 fn asset_file(root: &Path, bundle: &Path, name: &Path) -> Option<PathBuf> {
-    [root.join(name), bundle.join(name)]
-        .into_iter()
-        .filter_map(|path| crate::vfs::canonicalize(&path).ok())
-        .find(|path| path.starts_with(bundle) && crate::vfs::is_file(path))
+    let mut candidates = [
+        root.join(name),
+        bundle.join(name),
+        root.join("mus").join(name),
+        bundle.join("mus").join(name),
+    ];
+    for path in &mut candidates {
+        if let Ok(canon) = crate::vfs::canonicalize(&path) {
+            if canon.starts_with(bundle) && crate::vfs::is_file(&canon) {
+                return Some(canon);
+            }
+        }
+    }
+    None
+}
+
+/// Index all `AUDO` sound blobs in a VFS `FORM` file (`data.win` or `audiogroup*.dat`)
+/// as lightweight `(path, offset, len)` stream descriptors without loading the audio bytes into RAM!
+pub(crate) fn read_audo_ranges_from_vfs(
+    path: &Path,
+    audo_data_start: u64,
+    audo_data_end: u64,
+) -> Result<Vec<SoundBlob>> {
+    let norm: Arc<str> = Arc::from(crate::vfs::normalize(path));
+    if audo_data_end <= audo_data_start + 4 {
+        return Ok(Vec::new());
+    }
+    let mut hdr = [0u8; 4];
+    let got = crate::vfs::read_range(norm.as_ref(), audo_data_start, &mut hdr)
+        .map_err(|e| Error::new(format!("read AUDO count in {norm}: {e}")))?;
+    if got < 4 {
+        return Err(Error::new("truncated AUDO count"));
+    }
+    let count = u32::from_le_bytes(hdr) as usize;
+    let table_bytes = count.saturating_mul(4);
+    if audo_data_start + 4 + (table_bytes as u64) > audo_data_end {
+        return Err(Error::new("AUDO pointer table exceeds chunk"));
+    }
+    let mut ptr_buf = vec![0u8; table_bytes];
+    let got = crate::vfs::read_range(norm.as_ref(), audo_data_start + 4, &mut ptr_buf)
+        .map_err(|e| Error::new(format!("read AUDO pointers in {norm}: {e}")))?;
+    if got < table_bytes {
+        return Err(Error::new("truncated AUDO pointer table"));
+    }
+    let mut out = Vec::with_capacity(count);
+    for chunk in ptr_buf.chunks_exact(4) {
+        let ptr = u32::from_le_bytes(chunk.try_into().unwrap()) as u64;
+        if ptr < audo_data_start || ptr + 4 > audo_data_end {
+            return Err(Error::new(format!("AUDO blob pointer {ptr:#x} out of range")));
+        }
+        let mut len_buf = [0u8; 4];
+        let n = crate::vfs::read_range(norm.as_ref(), ptr, &mut len_buf)
+            .map_err(|e| Error::new(format!("read AUDO entry length in {norm}: {e}")))?;
+        if n < 4 {
+            return Err(Error::new("truncated AUDO entry length"));
+        }
+        let len = u32::from_le_bytes(len_buf) as usize;
+        let data_off = ptr + 4;
+        if data_off + (len as u64) > audo_data_end {
+            return Err(Error::new("AUDO entry exceeds chunk"));
+        }
+        out.push(SoundBlob::VfsRange {
+            path: Arc::clone(&norm),
+            offset: data_off,
+            len,
+        });
+    }
+    Ok(out)
+}
+
+/// Walk a `FORM` archive (`audiogroup*.dat`) via tiny range reads and index its `AUDO` chunk lazily.
+pub(crate) fn read_form_audo_ranges_from_vfs(path: &Path) -> Result<Option<Vec<SoundBlob>>> {
+    let mut hdr = [0u8; 8];
+    if crate::vfs::read_range(path, 0, &mut hdr).unwrap_or(0) < 8 || &hdr[0..4] != b"FORM" {
+        return Ok(None);
+    }
+    let form_len = u32::from_le_bytes([hdr[4], hdr[5], hdr[6], hdr[7]]) as u64;
+    let form_end = 8u64.saturating_add(form_len);
+    let mut pos = 8u64;
+    while pos + 8 <= form_end {
+        let mut chdr = [0u8; 8];
+        if crate::vfs::read_range(path, pos, &mut chdr).unwrap_or(0) < 8 {
+            break;
+        }
+        let tag = [chdr[0], chdr[1], chdr[2], chdr[3]];
+        let len = u32::from_le_bytes([chdr[4], chdr[5], chdr[6], chdr[7]]) as u64;
+        let data_start = pos + 8;
+        let data_end = data_start.saturating_add(len);
+        if &tag == b"AUDO" {
+            return Ok(Some(read_audo_ranges_from_vfs(path, data_start, data_end)?));
+        }
+        pos = data_end;
+    }
+    Ok(None)
 }
 
 fn add_audio_extension(path: PathBuf, extension: &str) -> PathBuf {
@@ -2401,7 +2528,7 @@ mod tests {
     fn create_stream_returns_minus_one_on_corrupt_ogg_instead_of_crashing() {
         let mut audio = Audio::default();
         let path = std::env::temp_dir().join("gmvm_test_corrupt_vorbis.ogg");
-        std::fs::write(&path, b"OggS not-a-valid-vorbis-stream").unwrap();
+        std::fs::write(&path, b"OggS\x00\x02not-a-valid-vorbis-stream").unwrap();
         let handle = audio.create_stream(path.clone()).unwrap();
         let _ = std::fs::remove_file(&path);
         assert_eq!(handle, -1);

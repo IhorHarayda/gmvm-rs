@@ -823,7 +823,10 @@ impl Vm {
             _ => return Err(Error::new(format!("{value} is not callable"))),
         };
         let mut call = context.clone();
-        if !matches!(receiver, Value::Undefined) {
+        if !matches!(
+            receiver,
+            Value::Undefined | Value::Function(_) | Value::Method(_) | Value::Builtin(_)
+        ) {
             call.this = match self.resolve_receiver(&receiver, context) {
                 Ok(resolved) => resolved,
                 Err(err) => {

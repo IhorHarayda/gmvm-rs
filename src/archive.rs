@@ -42,6 +42,34 @@ impl<'a> Archive<'a> {
         Ok(Self { data, chunks })
     }
 
+    /// Parse a streaming prefix of a GameMaker `FORM` archive (e.g., all chunks before `AUDO`),
+    /// allowing `data.win` to be loaded without holding the huge 80-125 MB `AUDO` chunk in RAM!
+    pub fn parse_prefix(data: &'a [u8]) -> Result<Self> {
+        let mut cursor = Cursor::new(data, 0, data.len())?;
+        if cursor.take(4)? != b"FORM" {
+            return Err(Error::new("expected a GameMaker FORM archive"));
+        }
+        let _declared_len = cursor.uint()? as usize;
+        let mut reader = Cursor::new(data, 8, data.len())?;
+        let mut chunks = BTreeMap::new();
+        while reader.remaining() >= 8 {
+            let tag: [u8; 4] = reader.take(4)?.try_into().unwrap();
+            let length = reader.uint()? as usize;
+            if length > reader.remaining() {
+                break;
+            }
+            let start = reader.position();
+            reader.take(length)?;
+            if chunks.insert(tag, start..reader.position()).is_some() {
+                return Err(Error::new(format!(
+                    "duplicate chunk {}",
+                    String::from_utf8_lossy(&tag)
+                )));
+            }
+        }
+        Ok(Self { data, chunks })
+    }
+
     pub fn range(&self, tag: &[u8; 4]) -> Option<Range<usize>> {
         self.chunks.get(tag).cloned()
     }

@@ -31,8 +31,16 @@ mod imp {
     pub const VD_INITIALIZE_RING_BUFFER: u32 = 0x8201_00D0;        // xboxkrnl 0x01C3
     pub const VD_SET_DISPLAY_MODE: u32 = 0x8201_00E0;              // xboxkrnl 0x01D3
     pub const VD_SWAP: u32 = 0x8201_00F0;                          // xboxkrnl 0x025B
-    pub const XAM_INPUT_GET_STATE: u32 = 0x8201_0100;              // xam.xex  0x0191
-    pub const XAM_INPUT_SET_STATE: u32 = 0x8201_0110;              // xam.xex  0x0192
+    pub const NT_FREE_VIRTUAL_MEMORY: u32 = 0x8201_0100;           // xboxkrnl 0x00DC
+    pub const XAM_INPUT_GET_STATE: u32 = 0x8201_0110;              // xam.xex  0x0191
+    pub const XAM_INPUT_SET_STATE: u32 = 0x8201_0120;              // xam.xex  0x0192
+}
+
+#[inline(always)]
+unsafe fn call_thunk4(addr: u32, a0: u32, a1: u32, a2: u32, a3: u32) -> u32 {
+    let f: extern "C" fn(u32, u32, u32, u32) -> u32 =
+        unsafe { core::mem::transmute(addr as usize) };
+    f(a0, a1, a2, a3)
 }
 
 #[inline(always)]
@@ -541,11 +549,16 @@ pub fn xenos_present_rgba(pixels: &[u8], width: u32, height: u32) -> u32 {
     1
 }
 
-/// Segregated-freelist + bump `#[global_allocator]` backed by official `xboxkrnl.exe::NtAllocateVirtualMemory`!
+/// Hybrid segregated-freelist (<= 128 KiB) + direct exact-page `NtAllocateVirtualMemory`/`NtFreeVirtualMemory`
+/// (> 128 KiB) global allocator!
+/// - Small allocations reuse segregated power-of-two freelists (`16 B ..= 128 KiB`, 14 classes) with zero syscalls.
+/// - Large allocations (`> 128 KiB`, e.g. `data.win` chunks, canvases, sound clips) allocate exact 64 KiB pages
+///   (NO `next_power_of_two` memory doubling!) and immediately return memory to the Xbox 360 kernel via
+///   `NtFreeVirtualMemory(MEM_RELEASE)` on `dealloc` so chapter transitions never OOM!
 pub struct Xbox360Allocator {
     cursor: AtomicU32,
     limit: AtomicU32,
-    free_heads: [AtomicU32; 24],
+    free_heads: [AtomicU32; 14],
 }
 
 impl Xbox360Allocator {
@@ -554,19 +567,56 @@ impl Xbox360Allocator {
         Self {
             cursor: AtomicU32::new(0),
             limit: AtomicU32::new(0),
-            free_heads: [ZERO; 24],
+            free_heads: [ZERO; 14],
         }
     }
 
     #[inline]
     fn size_class(size: usize, align: usize) -> Option<(usize, usize)> {
         let req = size.max(align).max(16);
+        if req > 128 * 1024 {
+            return None;
+        }
         let rounded = req.next_power_of_two();
         let shift = rounded.trailing_zeros() as usize;
-        if shift < 4 || shift - 4 >= 24 {
+        if shift < 4 || shift - 4 >= 14 {
             return None;
         }
         Some((shift - 4, rounded))
+    }
+
+    unsafe fn nt_alloc_pages(bytes: u32) -> *mut u8 {
+        let mut base: u32 = 0;
+        let mut chunk: u32 = (bytes.max(0x10000).saturating_add(0xFFFF)) & !0xFFFF;
+        let status = unsafe {
+            call_thunk5(
+                imp::NT_ALLOCATE_VIRTUAL_MEMORY,
+                (&mut base as *mut u32) as u32,
+                (&mut chunk as *mut u32) as u32,
+                0x2000_3000, // MEM_LARGE_PAGES | MEM_RESERVE | MEM_COMMIT
+                0x0000_0004, // PAGE_READWRITE
+                0,
+            )
+        };
+        if status != 0 || base == 0 {
+            core::ptr::null_mut()
+        } else {
+            base as *mut u8
+        }
+    }
+
+    unsafe fn nt_free_pages(ptr: *mut u8) {
+        let mut base: u32 = ptr as u32;
+        let mut size: u32 = 0; // 0 with MEM_RELEASE frees the entire reserved allocation!
+        unsafe {
+            let _ = call_thunk4(
+                imp::NT_FREE_VIRTUAL_MEMORY,
+                (&mut base as *mut u32) as u32,
+                (&mut size as *mut u32) as u32,
+                0x0000_8000, // MEM_RELEASE
+                0,
+            );
+        }
     }
 
     unsafe fn bump_alloc(&self, size: u32, align: u32) -> *mut u8 {
@@ -580,27 +630,18 @@ impl Xbox360Allocator {
             return aligned as *mut u8;
         }
 
-        // Request a fresh slab via official `NtAllocateVirtualMemory(&base, &region_size, MEM_COMMIT|MEM_RESERVE|MEM_LARGE_PAGES, PAGE_READWRITE, 0)`!
-        let mut base: u32 = 0;
-        let mut chunk: u32 = size.saturating_add(align).max(8 * 1024 * 1024);
-        chunk = (chunk + 0xFFFF) & !0xFFFF;
-        let status = unsafe {
-            call_thunk5(
-                imp::NT_ALLOCATE_VIRTUAL_MEMORY,
-                (&mut base as *mut u32) as u32,
-                (&mut chunk as *mut u32) as u32,
-                0x2000_3000, // MEM_LARGE_PAGES | MEM_RESERVE | MEM_COMMIT
-                0x0000_0004, // PAGE_READWRITE
-                0,
-            )
-        };
-        if status != 0 || base == 0 {
+        // Request a fresh 4 MiB slab for small objects via `NtAllocateVirtualMemory`.
+        let chunk: u32 = size.saturating_add(align).max(4 * 1024 * 1024);
+        let chunk_aligned = (chunk.saturating_add(0xFFFF)) & !0xFFFF;
+        let base_ptr = unsafe { Self::nt_alloc_pages(chunk_aligned) };
+        if base_ptr.is_null() {
             return core::ptr::null_mut();
         }
+        let base = base_ptr as u32;
         let aligned_base = (base.wrapping_add(align - 1)) & !(align - 1);
         self.cursor
             .store(aligned_base.wrapping_add(size), Ordering::Relaxed);
-        self.limit.store(base.wrapping_add(chunk), Ordering::Relaxed);
+        self.limit.store(base.wrapping_add(chunk_aligned), Ordering::Relaxed);
         aligned_base as *mut u8
     }
 }
@@ -616,9 +657,9 @@ unsafe impl GlobalAlloc for Xbox360Allocator {
             }
             return unsafe { self.bump_alloc(class_size as u32, class_size.min(65536) as u32) };
         }
-        let align = (layout.align() as u32).max(16);
-        let size = (layout.size() as u32).max(16);
-        unsafe { self.bump_alloc(size, align) }
+        // Large allocation (> 128 KiB): exact 64 KiB page allocation directly from Xbox 360 kernel!
+        // `NtAllocateVirtualMemory` with MEM_LARGE_PAGES is always 64 KiB aligned, satisfying any normal alignment.
+        unsafe { Self::nt_alloc_pages(layout.size() as u32) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
@@ -630,6 +671,9 @@ unsafe impl GlobalAlloc for Xbox360Allocator {
             let prev = self.free_heads[class_idx].load(Ordering::Relaxed);
             unsafe { *(addr as *mut u32) = prev };
             self.free_heads[class_idx].store(addr, Ordering::Relaxed);
+        } else {
+            // Return large allocations immediately to Xbox 360 kernel!
+            unsafe { Self::nt_free_pages(ptr) };
         }
     }
 }
