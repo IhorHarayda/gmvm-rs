@@ -1047,6 +1047,7 @@ impl PlayerSession {
 #[cfg(feature = "window")]
 const EMBEDDED_QT6_FILES: &[(&str, &[u8])] = &[
     ("gmvm_overlay.py", include_bytes!("../qt6/gmvm_overlay.py")),
+    ("gmvm_pak_tool.py", include_bytes!("../qt6/gmvm_pak_tool.py")),
     ("assets/check.svg", include_bytes!("../qt6/assets/check.svg")),
     (
         "assets/chevron_down.svg",
