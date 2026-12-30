@@ -85,6 +85,16 @@ Running **DELTARUNE Chapter 5** natively in `gmvm-rs` (`wgpu` GPU-accelerated ba
       <sub>The Garden of Hopes and Dreams (falling petals &amp; purple grass)</sub>
     </td>
   </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/ch5_flowery_battle.png" alt="Flowery battle party member" width="420" /><br />
+      <sub>Battle with Flowery (999/999 HP party member)</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/ch5_ralsei_999.png" alt="Ralsei reacting to 999 stats" width="420" /><br />
+      <sub>Ralsei reacting to Flowery's 999 stats</sub>
+    </td>
+  </tr>
 </table>
 
 ## Features
