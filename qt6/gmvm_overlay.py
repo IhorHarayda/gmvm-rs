@@ -22,6 +22,12 @@ import sys
 import zipfile
 from pathlib import Path
 
+try:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import gmvm_pak_tool
+except Exception:
+    gmvm_pak_tool = None
+
 QT_BINDING = None
 try:
     from PyQt6.QtCore import QEvent, Qt, QSize, QProcess, QUrl
@@ -1102,6 +1108,13 @@ class GmvmOverlay(QWidget):
         self.tool_tabs.addTab(self._build_saves_subtab(), "Сейви")
         self.tool_tabs.addTab(self._build_serve_subtab(), "Веб-сервер")
         self.tool_tabs.addTab(self._build_pack_subtab(), "Пакування")
+        if gmvm_pak_tool is not None:
+            self.tool_tabs.addTab(
+                gmvm_pak_tool.build_gmpk_subtab(
+                    self, make_label, make_button, make_row, make_form, make_log
+                ),
+                "Архів .gmpk",
+            )
         return self.tool_tabs
 
     def _browse_file_into(self, edit: QLineEdit, title: str, flt: str = "Усі файли (*)"):
