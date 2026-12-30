@@ -9188,6 +9188,7 @@ pub(crate) struct Background {
 
 impl Graphics {
     #[cfg(not(target_arch = "wasm32"))]
+    #[allow(dead_code)]
     pub(crate) fn extract_page_rgba(&self, page_id: usize, out_w: u32, out_h: u32) -> Option<Vec<u8>> {
         let page = self.pages.get(&page_id)?;
         let tex = self.textures.get(page.texture)?.as_ref()?;
@@ -9502,48 +9503,10 @@ impl Graphics {
         })
     }
 
-    /// Decode all embedded texture pages ahead of time (in parallel on native targets)
-    /// so first-use PNG/QOI/BZip2 decoding never causes a frame-time hitch mid-gameplay.
+    /// Xbox 360 RAM optimization: keep all texture pages maximally compressed in RAM
+    /// (PNG / QOI / BZip2+QOI) and decode lazily on first draw instead of pre-expanding all pages!
     pub fn prewarm_textures(&self) {
-        let count = self.textures.len();
-        if count == 0 {
-            return;
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            use std::sync::atomic::{AtomicUsize, Ordering};
-            let workers = std::thread::available_parallelism()
-                .map(|n| n.get())
-                .unwrap_or(1)
-                .min(count)
-                .max(1);
-            if workers <= 1 {
-                for tex in self.textures.iter().flatten() {
-                    let _ = tex.image();
-                }
-                return;
-            }
-            let next = AtomicUsize::new(0);
-            std::thread::scope(|scope| {
-                for _ in 0..workers {
-                    scope.spawn(|| loop {
-                        let idx = next.fetch_add(1, Ordering::Relaxed);
-                        if idx >= count {
-                            break;
-                        }
-                        if let Some(tex) = &self.textures[idx] {
-                            let _ = tex.image();
-                        }
-                    });
-                }
-            });
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            for tex in self.textures.iter().flatten() {
-                let _ = tex.image();
-            }
-        }
+        let _ = self.textures.len();
     }
 
     pub(crate) fn frame_size(&self, pointer: usize) -> Option<[u32; 2]> {

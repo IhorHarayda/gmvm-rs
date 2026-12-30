@@ -1,288 +1,244 @@
+//! Xbox 360 Streaming Virtual File System (`gmvm-xbox360`).
+//!
+//! 2-tier VFS with minimal RAM footprint:
+//!   1. Writable RAM Save Overlay (save files `filech*_0`, `dr.ini`, `true_config.ini`)
+//!   2. Read-Only Streaming `.gmpk` Archive (either compiled directly into the binary via
+//!      `embed-pak` or streamed chunk-by-chunk from disk via 1 MiB bounded LRU cache!)
+
+use crate::gmpk::{GmpkArchive, GmpkFileStream};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
-#[cfg(not(target_arch = "wasm32"))]
-mod imp {
-    use super::*;
+static ARCHIVE: OnceLock<RwLock<Option<Arc<GmpkArchive>>>> = OnceLock::new();
+static OVERLAY: OnceLock<Mutex<BTreeMap<String, Option<Vec<u8>>>>> = OnceLock::new();
+static SAVE_HOST_DIR: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
 
-    pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
-        std::fs::read(path)
-    }
-
-    pub fn read_to_string(path: impl AsRef<Path>) -> io::Result<String> {
-        std::fs::read_to_string(path)
-    }
-
-    pub fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> io::Result<()> {
-        if let Some(parent) = path.as_ref().parent() {
-            if !parent.as_os_str().is_empty() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-        }
-        std::fs::write(path, data)
-    }
-
-    pub fn create_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
-        std::fs::create_dir_all(path)
-    }
-
-    pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
-        std::fs::remove_file(path)
-    }
-
-    pub fn remove_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
-        std::fs::remove_dir_all(path)
-    }
-
-    pub fn copy(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> io::Result<u64> {
-        if let Some(parent) = dst.as_ref().parent() {
-            if !parent.as_os_str().is_empty() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-        }
-        std::fs::copy(src, dst)
-    }
-
-    pub fn rename(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> io::Result<()> {
-        if let Some(parent) = dst.as_ref().parent() {
-            if !parent.as_os_str().is_empty() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-        }
-        std::fs::rename(src, dst)
-    }
-
-    pub fn is_file(path: impl AsRef<Path>) -> bool {
-        path.as_ref().is_file()
-    }
-
-    pub fn is_dir(path: impl AsRef<Path>) -> bool {
-        path.as_ref().is_dir()
-    }
-
-    pub fn exists(path: impl AsRef<Path>) -> bool {
-        path.as_ref().exists()
-    }
-
-    pub fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
-        std::fs::canonicalize(path)
-    }
-
-    pub fn read_dir_names(path: impl AsRef<Path>) -> io::Result<Vec<String>> {
-        let mut names = Vec::new();
-        for entry in std::fs::read_dir(path)? {
-            if let Ok(entry) = entry {
-                names.push(entry.file_name().to_string_lossy().into_owned());
-            }
-        }
-        Ok(names)
-    }
+fn archive_slot() -> &'static RwLock<Option<Arc<GmpkArchive>>> {
+    ARCHIVE.get_or_init(|| RwLock::new(None))
 }
 
-#[cfg(target_arch = "wasm32")]
-mod imp {
-    use super::*;
-    use std::collections::{BTreeMap, BTreeSet};
-    use std::sync::{Mutex, OnceLock};
+fn overlay_slot() -> &'static Mutex<BTreeMap<String, Option<Vec<u8>>>> {
+    OVERLAY.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
 
-    pub const SAVE_PREFIX: &str = "__gmvm_saves/";
+fn save_dir_slot() -> &'static RwLock<Option<PathBuf>> {
+    SAVE_HOST_DIR.get_or_init(|| RwLock::new(None))
+}
 
-    static FILES: OnceLock<Mutex<BTreeMap<String, Vec<u8>>>> = OnceLock::new();
-    static SAVE_EVENTS: OnceLock<Mutex<BTreeMap<String, bool>>> = OnceLock::new();
+pub fn mount_gmpk(archive: Arc<GmpkArchive>) {
+    *archive_slot().write().unwrap() = Some(archive);
+}
 
-    fn store() -> &'static Mutex<BTreeMap<String, Vec<u8>>> {
-        FILES.get_or_init(|| Mutex::new(BTreeMap::new()))
-    }
+pub fn set_host_save_dir(dir: Option<PathBuf>) {
+    *save_dir_slot().write().unwrap() = dir;
+}
 
-    fn save_events() -> &'static Mutex<BTreeMap<String, bool>> {
-        SAVE_EVENTS.get_or_init(|| Mutex::new(BTreeMap::new()))
-    }
+pub fn active_archive() -> Option<Arc<GmpkArchive>> {
+    archive_slot().read().unwrap().clone()
+}
 
-    fn is_save_key(key: &str) -> bool {
-        key.starts_with(SAVE_PREFIX)
-    }
-
-    fn record_save_event(key: &str, written: bool) {
-        if is_save_key(key) {
-            save_events().lock().unwrap().insert(key.to_string(), written);
-        }
-    }
-
-    pub fn drain_save_events() -> Vec<(String, bool)> {
-        let mut events = save_events().lock().unwrap();
-        let out = events.iter().map(|(k, &v)| (k.clone(), v)).collect();
-        events.clear();
-        out
-    }
-
-    pub fn list_prefix(prefix: &str) -> Vec<String> {
-        let norm = normalize(Path::new(prefix));
-        let pref = if norm.is_empty() {
-            String::new()
-        } else {
-            format!("{}/", norm.to_ascii_lowercase())
-        };
-        let map = store().lock().unwrap();
-        map.keys()
-            .filter(|k| pref.is_empty() || k.to_ascii_lowercase().starts_with(&pref))
-            .cloned()
-            .collect()
-    }
-
-    pub fn normalize(path: impl AsRef<Path>) -> String {
-        let s = path.as_ref().to_string_lossy().replace('\\', "/");
-        let mut parts: Vec<&str> = Vec::new();
-        for comp in s.split('/') {
-            match comp {
-                "" | "." => {}
-                ".." => {
-                    parts.pop();
-                }
-                other => parts.push(other),
+pub fn normalize(path: impl AsRef<Path>) -> String {
+    let s = path.as_ref().to_string_lossy().replace('\\', "/");
+    let mut parts: Vec<&str> = Vec::new();
+    for comp in s.split('/') {
+        match comp {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
             }
-        }
-        parts.join("/")
-    }
-
-    pub fn clear() {
-        store().lock().unwrap().clear();
-        save_events().lock().unwrap().clear();
-    }
-
-    pub fn insert(path: &str, data: Vec<u8>) {
-        let key = normalize(Path::new(path));
-        if !key.is_empty() {
-            store().lock().unwrap().insert(key, data);
+            other => parts.push(other),
         }
     }
+    parts.join("/")
+}
 
-    fn find_key<'a>(map: &'a BTreeMap<String, Vec<u8>>, key: &str) -> Option<&'a String> {
-        if let Some((k, _)) = map.get_key_value(key) {
-            return Some(k);
+fn find_overlay_key<'a>(map: &'a BTreeMap<String, Option<Vec<u8>>>, key: &str) -> Option<&'a String> {
+    if map.contains_key(key) {
+        return map.get_key_value(key).map(|(k, _)| k);
+    }
+    let lower = key.to_ascii_lowercase();
+    map.keys().find(|k| k.to_ascii_lowercase() == lower)
+}
+
+pub fn open_stream(path: impl AsRef<Path>) -> io::Result<GmpkFileStream> {
+    let key = normalize(path);
+    let arc = active_archive()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no GMPK archive mounted"))?;
+    arc.open_stream(&key)
+}
+
+pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
+    let key = normalize(&path);
+    // 1. Check writable RAM overlay first
+    {
+        let map = overlay_slot().lock().unwrap();
+        if let Some(actual) = find_overlay_key(&map, &key) {
+            return match map.get(actual).unwrap() {
+                Some(bytes) => Ok(bytes.clone()),
+                None => Err(io::Error::new(io::ErrorKind::NotFound, format!("{key} deleted"))),
+            };
         }
-        let lower = key.to_ascii_lowercase();
-        map.keys().find(|k| k.to_ascii_lowercase() == lower)
     }
-
-    pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
-        let key = normalize(path);
-        let map = store().lock().unwrap();
-        let actual = find_key(&map, &key)
-            .cloned()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{key} not found")))?;
-        Ok(map.get(&actual).unwrap().clone())
-    }
-
-    pub fn read_to_string(path: impl AsRef<Path>) -> io::Result<String> {
-        let bytes = read(path)?;
-        String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
-    }
-
-    pub fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> io::Result<()> {
-        let key = normalize(path);
-        if key.is_empty() {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "empty path"));
+    // 2. Check optional persisted host save dir
+    if let Some(sdir) = save_dir_slot().read().unwrap().as_ref() {
+        let host_p = sdir.join(&key);
+        if host_p.is_file() {
+            return std::fs::read(host_p);
         }
-        store().lock().unwrap().insert(key.clone(), data.as_ref().to_vec());
-        record_save_event(&key, true);
-        Ok(())
     }
-
-    pub fn create_dir_all(_path: impl AsRef<Path>) -> io::Result<()> {
-        Ok(())
-    }
-
-    pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
-        let key = normalize(path);
-        let mut map = store().lock().unwrap();
-        if let Some(actual) = find_key(&map, &key).cloned() {
-            map.remove(&actual);
-            record_save_event(&actual, false);
+    // 3. Stream directly from compressed `.gmpk` archive!
+    if let Some(arc) = active_archive() {
+        if let Ok(bytes) = arc.read_all(&key) {
+            return Ok(bytes);
         }
-        Ok(())
     }
+    Err(io::Error::new(io::ErrorKind::NotFound, format!("{key} not found in Xbox 360 VFS")))
+}
 
-    pub fn remove_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
-        let key = normalize(path);
-        let mut map = store().lock().unwrap();
-        if key.is_empty() {
-            map.clear();
-            return Ok(());
+pub fn read_to_string(path: impl AsRef<Path>) -> io::Result<String> {
+    let bytes = read(path)?;
+    String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
+
+pub fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> io::Result<()> {
+    let key = normalize(path);
+    if key.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "empty path"));
+    }
+    let slice = data.as_ref();
+    overlay_slot().lock().unwrap().insert(key.clone(), Some(slice.to_vec()));
+    if let Some(sdir) = save_dir_slot().read().unwrap().as_ref() {
+        let host_p = sdir.join(&key);
+        if let Some(parent) = host_p.parent() {
+            let _ = std::fs::create_dir_all(parent);
         }
-        let prefix = format!("{}/", key.to_ascii_lowercase());
-        let removed: Vec<String> = map
-            .keys()
-            .filter(|k| k.to_ascii_lowercase().starts_with(&prefix))
-            .cloned()
-            .collect();
-        for k in removed {
-            map.remove(&k);
-            record_save_event(&k, false);
+        let _ = std::fs::write(host_p, slice);
+    }
+    Ok(())
+}
+
+pub fn create_dir_all(_path: impl AsRef<Path>) -> io::Result<()> {
+    Ok(())
+}
+
+pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
+    let key = normalize(path);
+    overlay_slot().lock().unwrap().insert(key.clone(), None);
+    if let Some(sdir) = save_dir_slot().read().unwrap().as_ref() {
+        let _ = std::fs::remove_file(sdir.join(&key));
+    }
+    Ok(())
+}
+
+pub fn remove_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
+    let key = normalize(path);
+    let prefix = format!("{}/", key.to_ascii_lowercase());
+    let mut map = overlay_slot().lock().unwrap();
+    let victims: Vec<String> = map
+        .keys()
+        .filter(|k| k.to_ascii_lowercase().starts_with(&prefix))
+        .cloned()
+        .collect();
+    for v in victims {
+        map.insert(v, None);
+    }
+    Ok(())
+}
+
+pub fn copy(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> io::Result<u64> {
+    let data = read(src)?;
+    let len = data.len() as u64;
+    write(dst, &data)?;
+    Ok(len)
+}
+
+pub fn rename(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> io::Result<()> {
+    let data = read(&src)?;
+    write(dst, &data)?;
+    remove_file(src)?;
+    Ok(())
+}
+
+pub fn is_file(path: impl AsRef<Path>) -> bool {
+    let key = normalize(&path);
+    {
+        let map = overlay_slot().lock().unwrap();
+        if let Some(actual) = find_overlay_key(&map, &key) {
+            return map.get(actual).unwrap().is_some();
         }
-        Ok(())
     }
-
-    pub fn copy(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> io::Result<u64> {
-        let data = read(src)?;
-        let len = data.len() as u64;
-        write(dst, &data)?;
-        Ok(len)
-    }
-
-    pub fn rename(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> io::Result<()> {
-        let data = read(&src)?;
-        write(dst, &data)?;
-        remove_file(src)?;
-        Ok(())
-    }
-
-    pub fn is_file(path: impl AsRef<Path>) -> bool {
-        let key = normalize(path);
-        let map = store().lock().unwrap();
-        find_key(&map, &key).is_some()
-    }
-
-    pub fn is_dir(path: impl AsRef<Path>) -> bool {
-        let key = normalize(path);
-        if key.is_empty() {
+    if let Some(sdir) = save_dir_slot().read().unwrap().as_ref() {
+        if sdir.join(&key).is_file() {
             return true;
         }
-        let prefix = format!("{}/", key.to_ascii_lowercase());
-        let map = store().lock().unwrap();
-        map.keys()
-            .any(|k| k.to_ascii_lowercase().starts_with(&prefix))
     }
+    active_archive()
+        .map(|arc| arc.find_entry(&key).is_some())
+        .unwrap_or(false)
+}
 
-    pub fn exists(path: impl AsRef<Path>) -> bool {
-        is_file(&path) || is_dir(&path)
+pub fn is_dir(path: impl AsRef<Path>) -> bool {
+    let key = normalize(&path);
+    if key.is_empty() {
+        return true;
     }
-
-    pub fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
-        Ok(PathBuf::from(normalize(path)))
+    let prefix = format!("{}/", key.to_ascii_lowercase());
+    {
+        let map = overlay_slot().lock().unwrap();
+        if map
+            .iter()
+            .any(|(k, v)| v.is_some() && k.to_ascii_lowercase().starts_with(&prefix))
+        {
+            return true;
+        }
     }
+    active_archive()
+        .map(|arc| arc.is_dir(&key))
+        .unwrap_or(false)
+}
 
-    pub fn read_dir_names(path: impl AsRef<Path>) -> io::Result<Vec<String>> {
-        let key = normalize(path);
-        let prefix = if key.is_empty() {
-            String::new()
-        } else {
-            format!("{}/", key.to_ascii_lowercase())
-        };
-        let map = store().lock().unwrap();
-        let mut names = BTreeSet::new();
-        for k in map.keys() {
+pub fn exists(path: impl AsRef<Path>) -> bool {
+    is_file(&path) || is_dir(&path)
+}
+
+pub fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
+    Ok(PathBuf::from(normalize(path)))
+}
+
+pub fn read_dir_names(path: impl AsRef<Path>) -> io::Result<Vec<String>> {
+    let key = normalize(&path);
+    let prefix = if key.is_empty() {
+        String::new()
+    } else {
+        format!("{}/", key.to_ascii_lowercase())
+    };
+    let mut names = BTreeSet::new();
+    if let Some(arc) = active_archive() {
+        for n in arc.list_dir_names(&key) {
+            names.insert(n);
+        }
+    }
+    {
+        let map = overlay_slot().lock().unwrap();
+        for (k, v) in map.iter() {
             let kl = k.to_ascii_lowercase();
             if kl.starts_with(&prefix) {
                 let rest = &k[prefix.len()..];
                 if let Some((first, _)) = rest.split_once('/') {
-                    names.insert(first.to_string());
+                    if v.is_some() {
+                        names.insert(first.to_string());
+                    }
                 } else if !rest.is_empty() {
-                    names.insert(rest.to_string());
+                    if v.is_some() {
+                        names.insert(rest.to_string());
+                    } else {
+                        names.remove(rest);
+                    }
                 }
             }
         }
-        Ok(names.into_iter().collect())
     }
+    Ok(names.into_iter().collect())
 }
-
-pub use imp::*;
