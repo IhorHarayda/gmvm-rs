@@ -6,10 +6,13 @@
 //!      `embed-pak` or streamed chunk-by-chunk from disk via 1 MiB bounded LRU cache!)
 
 use crate::gmpk::{GmpkArchive, GmpkFileStream};
-use std::collections::{BTreeMap, BTreeSet};
-use std::io;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use crate::std::collections::{BTreeMap, BTreeSet};
+use crate::std::io;
+use crate::std::path::{Path, PathBuf};
+use crate::std::sync::{Arc, Mutex, OnceLock, RwLock};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 
 static ARCHIVE: OnceLock<RwLock<Option<Arc<GmpkArchive>>>> = OnceLock::new();
 static OVERLAY: OnceLock<Mutex<BTreeMap<String, Option<Vec<u8>>>>> = OnceLock::new();
@@ -82,6 +85,7 @@ pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
         }
     }
     // 2. Check optional persisted host save dir
+    #[cfg(not(target_os = "none"))]
     if let Some(sdir) = save_dir_slot().read().unwrap().as_ref() {
         let host_p = sdir.join(&key);
         if host_p.is_file() {
@@ -109,6 +113,7 @@ pub fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> io::Result<()> {
     }
     let slice = data.as_ref();
     overlay_slot().lock().unwrap().insert(key.clone(), Some(slice.to_vec()));
+    #[cfg(not(target_os = "none"))]
     if let Some(sdir) = save_dir_slot().read().unwrap().as_ref() {
         let host_p = sdir.join(&key);
         if let Some(parent) = host_p.parent() {
@@ -126,6 +131,7 @@ pub fn create_dir_all(_path: impl AsRef<Path>) -> io::Result<()> {
 pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
     let key = normalize(path);
     overlay_slot().lock().unwrap().insert(key.clone(), None);
+    #[cfg(not(target_os = "none"))]
     if let Some(sdir) = save_dir_slot().read().unwrap().as_ref() {
         let _ = std::fs::remove_file(sdir.join(&key));
     }
@@ -169,6 +175,7 @@ pub fn is_file(path: impl AsRef<Path>) -> bool {
             return map.get(actual).unwrap().is_some();
         }
     }
+    #[cfg(not(target_os = "none"))]
     if let Some(sdir) = save_dir_slot().read().unwrap().as_ref() {
         if sdir.join(&key).is_file() {
             return true;

@@ -4,6 +4,12 @@
 //! extracts user uniforms and custom `sampler2D` bindings with std140-compatible byte offsets,
 //! and emits self-contained WGSL ready for `wgpu::Device::create_shader_module`.
 
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use crate::{float_ext::FloatMath as _, std};
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use alloc::{borrow::ToOwned, boxed::Box, format, string::{String, ToString}, vec, vec::Vec};
 use std::collections::{HashMap, HashSet};
 
 /// Kind of a reflected user uniform variable.

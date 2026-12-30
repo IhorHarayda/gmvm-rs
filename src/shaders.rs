@@ -1,3 +1,9 @@
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use crate::{float_ext::FloatMath as _, std};
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use alloc::{borrow::ToOwned, boxed::Box, format, string::{String, ToString}, vec, vec::Vec};
 use crate::graphics::{Canvas, Graphics, ImageView};
 use crate::raster::div255;
 use crate::render_state::{RenderState, TextureRef};

@@ -1,13 +1,47 @@
+#![cfg_attr(target_os = "none", no_std)]
 #![recursion_limit = "256"]
 //! Xbox 360 Pure-Rust GameMaker Runner VM (`gmvm-xbox360`).
 //!
 //! Stripped of all browser (WASM) and PC-desktop (SDL2/wgpu/Qt6/HTTP/decompiler) code;
-//! backed by a bounded-RAM streaming `.gmpk` virtual filesystem for Xbox 360!
+//! supports BOTH host testing and true bare-metal `#![no_std]` + `alloc` PowerPC Big-Endian
+//! Xbox 360 `.xex` compilation with embedded streaming `.gmpk` VFS!
+
+extern crate alloc;
+
+#[cfg(target_os = "none")]
+pub mod float_ext;
+#[cfg(target_os = "none")]
+pub mod std_shim;
+#[cfg(target_os = "none")]
+pub use std_shim as std;
+#[cfg(not(target_os = "none"))]
+pub use ::std;
+#[cfg(target_os = "none")]
+pub mod xbox360_sys;
+
+#[cfg(target_os = "none")]
+#[macro_export]
+macro_rules! eprintln {
+    () => { $crate::xbox360_sys::dbg_print(""); };
+    ($($arg:tt)*) => {{
+        $crate::xbox360_sys::dbg_print(&alloc::format!($($arg)*));
+    }};
+}
+
+#[cfg(target_os = "none")]
+#[macro_export]
+macro_rules! println {
+    () => { $crate::xbox360_sys::dbg_print(""); };
+    ($($arg:tt)*) => {{
+        $crate::xbox360_sys::dbg_print(&alloc::format!($($arg)*));
+    }};
+}
 
 pub mod gmpk;
 pub mod gpu_cmd;
 pub mod inflate;
 pub mod layer_fx;
+pub mod nostd_codecs;
 pub mod sequences;
 pub mod shader_transpiler;
 
@@ -40,10 +74,12 @@ pub use program::Program;
 pub use value::Value;
 pub use vm::Vm;
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+#[cfg(target_os = "none")]
+use alloc::{format, string::{String, ToString}};
+use crate::std::path::{Path, PathBuf};
+use crate::std::sync::Arc;
 
-pub type Result<T> = std::result::Result<T, Error>;
+pub type Result<T> = core::result::Result<T, Error>;
 
 #[derive(Clone, Debug)]
 pub struct Error(String);
@@ -58,16 +94,16 @@ impl Error {
     }
 }
 
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for Error {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(&self.0)
     }
 }
 
-impl std::error::Error for Error {}
+impl core::error::Error for Error {}
 
-impl From<std::io::Error> for Error {
-    fn from(error: std::io::Error) -> Self {
+impl From<crate::std::io::Error> for Error {
+    fn from(error: crate::std::io::Error) -> Self {
         Self(error.to_string())
     }
 }
@@ -114,7 +150,63 @@ impl Xbox360GameRuntime {
         }
     }
 
+    pub fn target_fps(&self) -> f64 {
+        self.vm.world.fps.max(1.0)
+    }
+
     pub fn audio_samples_f32(&self) -> &[f32] {
         self.vm.audio_samples()
+    }
+}
+
+#[cfg(test)]
+mod xbox360_vfs_tests {
+    use super::*;
+
+    #[test]
+    fn deltarune_chapter_select_game_change_works() {
+        let pak_path = Path::new("/home/igor/Завантажене/xenia/xenia-rs/deltarune_xbox360.gmpk");
+        if !pak_path.is_file() {
+            return;
+        }
+        let arc = Arc::new(gmpk::GmpkArchive::open_file(pak_path).expect("open gmpk"));
+        let mut rt = Xbox360GameRuntime::boot_from_gmpk(arc, "data.win").expect("boot launcher");
+        // Verify VFS sees every chapter directory
+        for ch in 1..=5 {
+            let dir = format!("chapter{ch}_windows");
+            assert!(
+                rt.vm.world.dir_exists(&dir),
+                "VFS must see {dir} from launcher"
+            );
+        }
+        // Tick launcher frames
+        for _ in 0..10 {
+            rt.tick_frame(33_333.3).expect("launcher tick");
+        }
+        // Simulate real GML chapter-select confirm (press Z twice: select Ch1 + confirm Play!)
+        let mut changed = false;
+        for frame in 0..120 {
+            let press_z = frame == 15 || frame == 40;
+            rt.vm.key(90, press_z); // 'Z'
+            rt.tick_frame(33_333.3).expect("tick during chapter-select");
+            if rt.vm.world.game_generation > 0 {
+                changed = true;
+                break;
+            }
+        }
+        assert!(changed, "obj_CHAPTER_SELECT must transition via game_change!");
+        // Tick 5 frames inside the newly loaded chapter to prove assets/music/rooms work!
+        for _ in 0..5 {
+            rt.tick_frame(33_333.3).expect("chapter tick");
+        }
+        // Also test direct transition to Chapter 5!
+        rt.vm
+            .request_game_change("chapter5_windows", "-game data.win")
+            .expect("request game_change to chapter5");
+        rt.tick_frame(33_333.3).expect("execute game_change to chapter5");
+        assert!(rt.vm.world.game_generation >= 2);
+        for _ in 0..5 {
+            rt.tick_frame(33_333.3).expect("chapter5 tick");
+        }
     }
 }

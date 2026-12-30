@@ -1,24 +1,13 @@
+//! VFS-backed GameMaker text file I/O (100% `#![no_std]` + `alloc` compatible!).
+
 use crate::{Error, Result};
-use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Write};
-use std::path::Path;
-#[cfg(target_arch = "wasm32")]
-use std::io::Cursor;
-#[cfg(target_arch = "wasm32")]
-use std::path::PathBuf;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use crate::std::collections::BTreeMap;
+use crate::std::io::{BufRead, BufReader, Cursor, Write};
+use crate::std::path::{Path, PathBuf};
 
-#[cfg(not(target_arch = "wasm32"))]
-use std::fs::{File, OpenOptions};
-#[cfg(not(target_arch = "wasm32"))]
-use std::io::BufWriter;
-
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) enum TextFile {
-    Read(BufReader<File>),
-    Write(BufWriter<File>),
-}
-
-#[cfg(target_arch = "wasm32")]
 pub(crate) enum TextFile {
     Read(BufReader<Cursor<Vec<u8>>>),
     Write { path: PathBuf, buffer: Vec<u8> },
@@ -40,18 +29,7 @@ impl TextFiles {
                 let _ = crate::vfs::create_dir_all(parent);
             }
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        let file = match mode {
-            "read" => File::open(path).map(|file| TextFile::Read(BufReader::new(file))),
-            "write" => File::create(path).map(|file| TextFile::Write(BufWriter::new(file))),
-            _ => OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)
-                .map(|file| TextFile::Write(BufWriter::new(file))),
-        };
-        #[cfg(target_arch = "wasm32")]
-        let file: std::io::Result<TextFile> = match mode {
+        let file: crate::std::io::Result<TextFile> = match mode {
             "read" => {
                 crate::vfs::read(path).map(|bytes| TextFile::Read(BufReader::new(Cursor::new(bytes))))
             }
@@ -75,11 +53,6 @@ impl TextFiles {
     }
 
     pub fn close(&mut self, id: i32) -> Result<()> {
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(TextFile::Write(mut file)) = self.files.remove(&id) {
-            file.flush()?;
-        }
-        #[cfg(target_arch = "wasm32")]
         if let Some(TextFile::Write { path, buffer }) = self.files.remove(&id) {
             crate::vfs::write(&path, &buffer)?;
         }
@@ -123,32 +96,13 @@ impl TextFiles {
     }
 
     pub fn write(&mut self, id: i32, text: &[u8]) -> Result<()> {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let Some(TextFile::Write(writer)) = self.files.get_mut(&id) else {
-                return Err(Error::new(format!("invalid writable text file {id}")));
-            };
-            writer.write_all(text)?;
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            let Some(TextFile::Write { buffer, .. }) = self.files.get_mut(&id) else {
-                return Err(Error::new(format!("invalid writable text file {id}")));
-            };
-            buffer.write_all(text)?;
-        }
+        let Some(TextFile::Write { buffer, .. }) = self.files.get_mut(&id) else {
+            return Err(Error::new(format!("invalid writable text file {id}")));
+        };
+        buffer.write_all(text)?;
         Ok(())
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    fn reader(&mut self, id: i32) -> Result<&mut BufReader<File>> {
-        let Some(TextFile::Read(reader)) = self.files.get_mut(&id) else {
-            return Err(Error::new(format!("invalid readable text file {id}")));
-        };
-        Ok(reader)
-    }
-
-    #[cfg(target_arch = "wasm32")]
     fn reader(&mut self, id: i32) -> Result<&mut BufReader<Cursor<Vec<u8>>>> {
         let Some(TextFile::Read(reader)) = self.files.get_mut(&id) else {
             return Err(Error::new(format!("invalid readable text file {id}")));

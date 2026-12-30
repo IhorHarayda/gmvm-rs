@@ -1,3 +1,9 @@
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use crate::{float_ext::FloatMath as _, std};
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use alloc::{borrow::ToOwned, boxed::Box, format, string::{String, ToString}, vec, vec::Vec};
 pub(crate) fn b64_encode(input: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(input.len().div_ceil(3) * 4);

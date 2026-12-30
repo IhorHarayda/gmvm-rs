@@ -1,3 +1,9 @@
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use crate::{float_ext::FloatMath as _, std};
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use alloc::{borrow::ToOwned, boxed::Box, format, string::{String, ToString}, vec, vec::Vec};
 use crate::crypto::{b64_decode, b64_encode, crc32_ieee, md5_hex, sha1_hex, wildcard_match};
 pub(crate) use crate::ds::DataStructures;
 use crate::ds::{
@@ -296,12 +302,12 @@ impl Vm {
             }
             "math_get_epsilon" => Real(self.epsilon),
             "randomize" | "randomise" => {
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(not(any(target_arch = "wasm32", target_os = "none")))]
                 let seed = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|time| time.subsec_nanos() ^ time.as_secs() as u32)
                     .unwrap_or(0);
-                #[cfg(target_arch = "wasm32")]
+                #[cfg(any(target_arch = "wasm32", target_os = "none"))]
                 let seed = self
                     .rng
                     .seed
@@ -6618,13 +6624,7 @@ impl Vm {
                 let bundle = self.world.bundle_root.clone();
                 let old_surf = (self.world.render.video.surface_id >= 0)
                     .then_some(self.world.render.video.surface_id);
-                let res = self.world.render.video.open(
-                    &root,
-                    &bundle,
-                    &raw,
-                    #[cfg(not(target_arch = "wasm32"))]
-                    self.world.audio.output(),
-                );
+                let res = self.world.render.video.open(&root, &bundle, &raw);
                 if let Some(id) = old_surf {
                     self.world.render.free_surface(id);
                 }
@@ -10362,12 +10362,12 @@ pub(crate) fn now_datetime_parts() -> (i32, i32, i32, i32, i32, i32, i32, i32) {
 }
 
 fn current_gm_datetime() -> f64 {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "none")))]
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs_f64())
         .unwrap_or(0.0);
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", target_os = "none"))]
     let secs = 1_700_000_000.0;
     GM_UNIX_EPOCH_DAYS + secs / 86_400.0
 }

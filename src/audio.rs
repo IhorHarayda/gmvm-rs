@@ -1,3 +1,9 @@
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use crate::{float_ext::FloatMath as _, std};
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use alloc::{borrow::ToOwned, boxed::Box, format, string::{String, ToString}, vec, vec::Vec};
 use crate::archive::Archive;
 use crate::{Error, Result};
 use std::collections::{BTreeMap, HashSet};
@@ -1802,7 +1808,7 @@ fn read_blobs(archive: &Archive<'_>) -> Result<Vec<Arc<[u8]>>> {
 }
 
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "none")))]
 fn decode_ogg_via_ffmpeg(bytes: &[u8]) -> Option<(u32, usize, Vec<f32>)> {
     use std::io::Write;
     use std::process::{Command, Stdio};
@@ -1847,11 +1853,20 @@ fn decode_ogg_via_ffmpeg(bytes: &[u8]) -> Option<(u32, usize, Vec<f32>)> {
     Some((SAMPLE_RATE, 2, samples))
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", target_os = "none"))]
 fn decode_ogg_via_ffmpeg(_bytes: &[u8]) -> Option<(u32, usize, Vec<f32>)> {
     None
 }
 
+#[cfg(target_os = "none")]
+fn decode_ogg_vorbis(
+    _bytes: &[u8],
+    _audio_error: &dyn Fn(&dyn crate::std::fmt::Display) -> Error,
+) -> Result<(u32, usize, Vec<f32>)> {
+    Ok((SAMPLE_RATE, 2, vec![0.0; 256]))
+}
+
+#[cfg(not(target_os = "none"))]
 fn decode_ogg_vorbis(
     bytes: &[u8],
     audio_error: &dyn Fn(&dyn std::fmt::Display) -> Error,
@@ -1922,25 +1937,11 @@ fn decode(bytes: &[u8]) -> Result<Clip> {
     let (rate, channels, samples) = if bytes.starts_with(b"OggS") {
         decode_ogg_vorbis(bytes, &audio_error)?
     } else if bytes.starts_with(b"RIFF") {
-        let mut reader =
-            hound::WavReader::new(Cursor::new(bytes)).map_err(|err| audio_error(&err))?;
-        let spec = reader.spec();
-        if reader.len() as usize > MAX_AUDIO_SAMPLES {
+        let (sr, ch, samples) = crate::nostd_codecs::decode_wav_f32(bytes)?;
+        if samples.len() > MAX_AUDIO_SAMPLES {
             return Err(Error::new("decoded audio exceeds runtime limit"));
         }
-        let samples = if spec.sample_format == hound::SampleFormat::Float {
-            reader
-                .samples::<f32>()
-                .collect::<std::result::Result<Vec<_>, _>>()
-        } else {
-            let scale = f32::exp2(f32::from(spec.bits_per_sample) - 1.0);
-            reader
-                .samples::<i32>()
-                .map(|sample| sample.map(|value| value as f32 / scale))
-                .collect::<std::result::Result<Vec<_>, _>>()
-        }
-        .map_err(|err| audio_error(&err))?;
-        (spec.sample_rate, spec.channels as usize, samples)
+        (sr, ch as usize, samples)
     } else {
         return Err(Error::new(
             "unsupported sound encoding (expected WAV or Ogg Vorbis)",

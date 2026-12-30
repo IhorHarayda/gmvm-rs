@@ -1,3 +1,9 @@
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use crate::{float_ext::FloatMath as _, std};
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use alloc::{borrow::ToOwned, boxed::Box, format, string::{String, ToString}, vec, vec::Vec};
 use crate::archive::Archive;
 use crate::graphics::{Canvas, Color, Graphics, SpriteDraw};
 use crate::program::{BuiltinVar, GameInfo, InstField};
@@ -4896,48 +4902,8 @@ fn canonicalize_best_effort(path: &Path) -> PathBuf {
     }
 }
 
-fn default_save_root(namespace: &str, fallback: &Path) -> PathBuf {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = fallback;
-        PathBuf::from(format!("__gmvm_saves/{namespace}"))
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        if let Some(custom) = std::env::var_os("GMVM_SAVE_DIR").filter(|v| !v.is_empty()) {
-            return canonicalize_best_effort(&PathBuf::from(custom));
-        }
-        let base: Option<PathBuf> = {
-            #[cfg(target_os = "windows")]
-            {
-                std::env::var_os("LOCALAPPDATA")
-                    .or_else(|| std::env::var_os("APPDATA"))
-                    .filter(|v| !v.is_empty())
-                    .map(PathBuf::from)
-            }
-            #[cfg(target_os = "macos")]
-            {
-                std::env::var_os("HOME")
-                    .filter(|v| !v.is_empty())
-                    .map(|h| PathBuf::from(h).join("Library").join("Application Support"))
-            }
-            #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-            {
-                std::env::var_os("XDG_DATA_HOME")
-                    .filter(|v| !v.is_empty())
-                    .map(PathBuf::from)
-                    .or_else(|| {
-                        std::env::var_os("HOME")
-                            .filter(|v| !v.is_empty())
-                            .map(|h| PathBuf::from(h).join(".local").join("share"))
-                    })
-            }
-        };
-        match base {
-            Some(dir) => canonicalize_best_effort(&dir.join(namespace)),
-            None => canonicalize_best_effort(fallback),
-        }
-    }
+fn default_save_root(namespace: &str, _fallback: &Path) -> PathBuf {
+    PathBuf::from(format!("__xbox360_saves/{namespace}"))
 }
 
 impl Vm {
@@ -6205,20 +6171,6 @@ impl Vm {
     }
 
     fn process_video(&mut self) -> Result<()> {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let dt_ms = self
-                .world
-                .delta_time_us
-                .unwrap_or_else(|| 1_000_000.0 / self.world.fps.max(1.0))
-                / 1000.0;
-            // Temporarily move `video` out of `render` so `advance_desktop` can update video surfaces.
-            let mut video = std::mem::take(&mut self.world.render.video);
-            video.advance_desktop(dt_ms, |id, w, h| {
-                self.world.render.ensure_video_surface(id, w, h)
-            });
-            self.world.render.video = video;
-        }
         while let Some(event_type) = self.world.render.video.pending_events.pop_front() {
             if self.should_stop_tick_events() {
                 break;

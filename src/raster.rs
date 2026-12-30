@@ -1,3 +1,9 @@
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use crate::{float_ext::FloatMath as _, std};
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use alloc::{borrow::ToOwned, boxed::Box, format, string::{String, ToString}, vec, vec::Vec};
 /// Exact fast rounded division by 255 for all `x` in `0..=65025` (`(x + 127) / 255`).
 #[inline(always)]
 pub(crate) const fn div255(x: u32) -> u8 {

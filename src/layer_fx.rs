@@ -3,6 +3,12 @@
 //! Applies standard GameMaker `_filter_*` and `_effect_*` layer filters to a `Canvas`
 //! during layer rendering using the parameters configured via `fx_create` / `fx_set_parameter`.
 
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use crate::{float_ext::FloatMath as _, std};
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use alloc::{borrow::ToOwned, boxed::Box, format, string::{String, ToString}, vec, vec::Vec};
 use crate::graphics::Canvas;
 use crate::Value;
 

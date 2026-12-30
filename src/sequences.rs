@@ -1,5 +1,11 @@
 //! GameMaker Sequences (`SEQN` chunk parser, runtime sequence assets, and layer sequence playback).
 
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use crate::{float_ext::FloatMath as _, std};
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use alloc::{borrow::ToOwned, boxed::Box, format, string::{String, ToString}, vec, vec::Vec};
 use crate::archive::Archive;
 use crate::graphics::{Canvas, Color, Graphics, SpriteDraw};
 use crate::Result;

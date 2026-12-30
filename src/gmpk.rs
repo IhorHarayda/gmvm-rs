@@ -8,11 +8,17 @@
 //! allowing a 650+ MiB multi-chapter DELTARUNE archive to stream on Xbox 360 with ~1 MiB VFS RAM!
 
 use crate::inflate::{crc32_ieee, inflate_zlib};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use crate::std::collections::{BTreeMap, BTreeSet, VecDeque};
+#[cfg(not(target_os = "none"))]
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
+use crate::std::io::{self, Read, Seek, SeekFrom};
+#[cfg(not(target_os = "none"))]
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use crate::std::sync::{Arc, Mutex};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec;
+use alloc::vec::Vec;
 
 const GMPK_MAGIC: &[u8; 4] = b"GMPK";
 const GMPK_VERSION: u16 = 1;
@@ -30,6 +36,7 @@ pub struct GmpkEntry {
 
 enum GmpkBacking {
     Embedded(&'static [u8]),
+    #[cfg(not(target_os = "none"))]
     File(Mutex<File>),
 }
 
@@ -49,6 +56,7 @@ impl GmpkBacking {
                 }
                 Ok(slice[start..end].to_vec())
             }
+            #[cfg(not(target_os = "none"))]
             Self::File(file_mtx) => {
                 let mut f = file_mtx.lock().unwrap();
                 f.seek(SeekFrom::Start(offset))?;
@@ -110,6 +118,7 @@ impl GmpkArchive {
         Self::parse(GmpkBacking::Embedded(bytes))
     }
 
+    #[cfg(not(target_os = "none"))]
     pub fn open_file(path: impl AsRef<Path>) -> io::Result<Self> {
         let f = File::open(path)?;
         Self::parse(GmpkBacking::File(Mutex::new(f)))

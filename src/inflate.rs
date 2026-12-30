@@ -3,6 +3,12 @@
 //! Used by `gmpk.rs` to stream-decompress 64 KiB game chunks on Xbox 360 / x86_64 / ARM64
 //! with zero C dependencies and bounded memory usage.
 
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use crate::{float_ext::FloatMath as _, std};
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use alloc::{borrow::ToOwned, boxed::Box, format, string::{String, ToString}, vec, vec::Vec};
 use std::io;
 
 pub fn crc32_ieee(data: &[u8]) -> u32 {

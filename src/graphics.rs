@@ -1,3 +1,9 @@
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use crate::{float_ext::FloatMath as _, std};
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+use alloc::{borrow::ToOwned, boxed::Box, format, string::{String, ToString}, vec, vec::Vec};
 use crate::archive::Archive;
 use crate::program::GameInfo;
 use crate::raster::{
@@ -9,9 +15,8 @@ use crate::shaders::{LUT512_TABLES, PreparedShader, ShadeInput};
 use crate::value::FxHashMap;
 use crate::{Error, Result};
 use std::cell::RefCell;
-use std::sync::OnceLock;
-use std::io::{BufWriter, Read, Write};
-use std::sync::Arc;
+use crate::std::sync::{Arc, Mutex, OnceLock};
+use crate::std::io::{Read, Write};
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const LUT512_CACHE_LEN: usize = 8192;
@@ -70,11 +75,31 @@ fn lut_fingerprint(lut_rgba: &[u8]) -> u64 {
     h
 }
 
+#[cfg(not(target_os = "none"))]
 thread_local! {
     static LUT512_CACHE: RefCell<Lut512Cache> = RefCell::new(Lut512Cache::new());
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(target_os = "none")]
+static LUT512_CACHE_STATIC: OnceLock<Mutex<Lut512Cache>> = OnceLock::new();
+
+#[cfg(target_os = "none")]
+struct StaticLut512Handle;
+#[cfg(target_os = "none")]
+impl StaticLut512Handle {
+    fn with<R>(&self, f: impl FnOnce(&RefCell<Lut512Cache>) -> R) -> R {
+        let mtx = LUT512_CACHE_STATIC.get_or_init(|| Mutex::new(Lut512Cache::new()));
+        let mut guard = mtx.lock().unwrap();
+        let cell = RefCell::new(core::mem::replace(&mut *guard, Lut512Cache::new()));
+        let res = f(&cell);
+        *guard = cell.into_inner();
+        res
+    }
+}
+#[cfg(target_os = "none")]
+static LUT512_CACHE: StaticLut512Handle = StaticLut512Handle;
+
+#[cfg(not(any(target_arch = "wasm32", target_os = "none")))]
 mod parallel_pool {
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -219,7 +244,7 @@ mod parallel_pool {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", target_os = "none"))]
 mod parallel_pool {
     #[inline]
     pub(crate) fn parallel_for<F>(total: usize, _min_chunk: usize, f: &F)
@@ -498,8 +523,9 @@ impl Canvas {
         Ok(image)
     }
 
+    #[cfg(not(target_os = "none"))]
     pub fn write_png(&self, writer: impl Write) -> Result<()> {
-        let mut encoder = png::Encoder::new(BufWriter::new(writer), self.width, self.height);
+        let mut encoder = png::Encoder::new(std::io::BufWriter::new(writer), self.width, self.height);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         let mut writer = encoder
@@ -508,6 +534,58 @@ impl Canvas {
         writer
             .write_image_data(&self.pixels)
             .map_err(|err| Error::new(err.to_string()))
+    }
+
+    #[cfg(target_os = "none")]
+    pub fn write_png(&self, mut writer: impl Write) -> Result<()> {
+        fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+            out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            out.extend_from_slice(kind);
+            out.extend_from_slice(data);
+            let mut crc = 0xFFFF_FFFFu32;
+            for &b in kind.iter().chain(data.iter()) {
+                crc ^= b as u32;
+                for _ in 0..8 {
+                    crc = (crc >> 1) ^ (0xEDB8_8320 & (0u32.wrapping_sub(crc & 1)));
+                }
+            }
+            out.extend_from_slice(&(!crc).to_be_bytes());
+        }
+        let mut out = Vec::new();
+        out.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+        let mut ihdr = [0u8; 13];
+        ihdr[0..4].copy_from_slice(&self.width.to_be_bytes());
+        ihdr[4..8].copy_from_slice(&self.height.to_be_bytes());
+        ihdr[8] = 8;
+        ihdr[9] = 6;
+        chunk(&mut out, b"IHDR", &ihdr);
+        let stride = self.width as usize * 4;
+        let mut raw = Vec::with_capacity(self.height as usize * (stride + 1));
+        for y in 0..self.height as usize {
+            raw.push(0);
+            raw.extend_from_slice(&self.pixels[y * stride..(y + 1) * stride]);
+        }
+        let mut zlib = Vec::with_capacity(raw.len() + 64);
+        zlib.extend_from_slice(&[0x78, 0x01]);
+        let mut pos = 0usize;
+        while pos < raw.len() {
+            let n = (raw.len() - pos).min(65535);
+            zlib.push(if pos + n == raw.len() { 1 } else { 0 });
+            zlib.extend_from_slice(&(n as u16).to_le_bytes());
+            zlib.extend_from_slice(&(!(n as u16)).to_le_bytes());
+            zlib.extend_from_slice(&raw[pos..pos + n]);
+            pos += n;
+        }
+        let (mut s1, mut s2) = (1u32, 0u32);
+        for &b in &raw {
+            s1 = (s1 + b as u32) % 65521;
+            s2 = (s2 + s1) % 65521;
+        }
+        zlib.extend_from_slice(&((s2 << 16) | s1).to_be_bytes());
+        chunk(&mut out, b"IDAT", &zlib);
+        chunk(&mut out, b"IEND", &[]);
+        writer.write_all(&out)?;
+        Ok(())
     }
 
     #[inline]
@@ -8958,10 +9036,7 @@ fn decode_texture(encoded: &[u8]) -> Result<Image> {
             .into_iter()
             .find(|&offset| encoded.get(offset..offset + 3) == Some(b"BZh"))
             .ok_or_else(|| Error::new("invalid BZip2 texture header"))?;
-        let mut data = Vec::new();
-        bzip2::read::BzDecoder::new(&encoded[offset..])
-            .take(170 * 1024 * 1024)
-            .read_to_end(&mut data)?;
+        let data = crate::nostd_codecs::decompress_bzip2(&encoded[offset..], 170 * 1024 * 1024)?;
         return decode_gm_qoi(&data);
     }
     Err(Error::new("unsupported embedded texture encoding"))
@@ -9075,36 +9150,9 @@ fn decode_gm_qoi(encoded: &[u8]) -> Result<Image> {
 }
 
 fn decode_png(encoded: &[u8]) -> Result<Image> {
-    let mut decoder = png::Decoder::new(encoded);
-    decoder.set_transformations(png::Transformations::normalize_to_color8());
-    let mut reader = decoder
-        .read_info()
-        .map_err(|err| Error::new(err.to_string()))?;
-    let count = pixel_count(reader.info().width, reader.info().height)?;
-    let mut buffer = vec![0; reader.output_buffer_size()];
-    let info = reader
-        .next_frame(&mut buffer)
-        .map_err(|err| Error::new(err.to_string()))?;
-    let rgba = if info.color_type == png::ColorType::Rgba {
-        buffer.truncate(count * 4);
-        buffer
-    } else {
-        let mut rgba = Vec::with_capacity(count * 4);
-        for p in buffer[..info.buffer_size()].chunks_exact(info.color_type.samples()) {
-            rgba.extend_from_slice(&match info.color_type {
-                png::ColorType::Rgb => [p[0], p[1], p[2], 255],
-                png::ColorType::GrayscaleAlpha => [p[0], p[0], p[0], p[1]],
-                png::ColorType::Grayscale => [p[0], p[0], p[0], 255],
-                _ => return Err(Error::new("invalid normalized PNG")),
-            });
-        }
-        rgba
-    };
-    Ok(Image {
-        width: info.width as usize,
-        height: info.height as usize,
-        rgba,
-    })
+    let (width, height, rgba) = crate::nostd_codecs::decode_png_rgba8(encoded)?;
+    let _ = pixel_count(width as u32, height as u32)?;
+    Ok(Image { width, height, rgba })
 }
 
 #[derive(Clone, Copy)]

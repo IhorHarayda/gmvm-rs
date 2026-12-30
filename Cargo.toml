@@ -5,7 +5,7 @@ name = "gmvm-xbox360"
 version = "26.12.21-xbox360"
 edition = "2024"
 rust-version = "1.87"
-description = "Xbox 360 pure-Rust GameMaker Runner VM (embedded streaming .gmpk VFS, zero browser/PC deps)"
+description = "Xbox 360 bare-metal #![no_std]+alloc GameMaker Runner VM (embedded streaming .gmpk VFS)"
 license = "GPL-3.0-or-later"
 
 [lib]
@@ -17,18 +17,27 @@ crate-type = ["rlib"]
 name = "gmvm-xbox360"
 path = "src/main.rs"
 
+[[bin]]
+name = "deltarune-xbox360"
+path = "src/bin_xbox360.rs"
+
 [features]
 default = []
 # Compile compressed .gmpk game resources directly into one single game binary via GMVM_EMBED_PAK
 embed-pak = []
 
 [dependencies]
+font8x8 = { version = "0.3.1", default-features = false, features = ["unicode"] }
+serde_json = { version = "1.0", default-features = false, features = ["alloc"] }
+libbz2-rs-sys = { version = "0.2.7", default-features = false, features = ["rust-allocator"] }
+hashbrown = { version = "0.15", default-features = false, features = ["default-hasher"] }
+libm = "0.2"
+
+[target.'cfg(not(target_os = "none"))'.dependencies]
 png = "0.17.16"
-font8x8 = "0.3.1"
 lewton = "0.10.2"
 hound = "3.5.1"
 bzip2 = "0.6.1"
-serde_json = "1.0"
 
 [profile.release]
 opt-level = 3
