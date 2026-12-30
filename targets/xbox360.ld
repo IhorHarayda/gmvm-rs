@@ -1,35 +1,43 @@
-/* Xbox 360 PowerPC Xenon XEX2 Memory Layout (Base = 0x8200_0000) */
+/* Official Xbox 360 PE32/XEX2-compatible PowerPC Big-Endian Linker Script.
+ *
+ * Memory layout (base = 0x8200_0000, 64 KiB page granularity matching Xbox 360 XEX heap):
+ *   0x8200_0000 .. 0x8200_FFFF : PE32 MZ/NT/Section headers + XEX2 IAT slots (injected by elf2xex)
+ *   0x8201_0000 .. 0x8201_01FF : Official Xbox 360 Import Thunks (xboxkrnl.exe + xam.xex, 16 B each)
+ *   0x8201_0200 .. <64K align> : .text (_start + Rust PowerPC machine code) [XEX_SECTION_CODE]
+ *   <next 64 KiB page>         : .rodata, .data, .bss                       [XEX_SECTION_DATA]
+ */
+
 ENTRY(_start)
 
 SECTIONS
 {
-    . = 0x82000000;
+  . = 0x82010200;
 
-    .text : ALIGN(4) {
-        KEEP(*(.text._start))
-        *(.text .text.*)
-    }
+  .text ALIGN(0x10) : {
+    KEEP(*(.text._start))
+    *(.text .text.*)
+  }
 
-    .rodata : ALIGN(16) {
-        *(.rodata .rodata.*)
-        *(.sdata2 .sdata2.*)
-    }
+  /* Start read-only & writable data on a fresh 64 KiB XEX2 page boundary */
+  . = ALIGN(0x10000);
 
-    .data : ALIGN(16) {
-        *(.data .data.*)
-        *(.sdata .sdata.*)
-        *(.got .got.*)
-        *(.got2 .got2.*)
-    }
+  .rodata : {
+    *(.rodata .rodata.* .sdata2 .sdata2.*)
+  }
 
-    .bss : ALIGN(16) {
-        __bss_start = .;
-        *(.bss .bss.*)
-        *(.sbss .sbss.*)
-        *(COMMON)
-        . = ALIGN(16);
-        __bss_end = .;
-    }
+  .data ALIGN(0x10) : {
+    *(.data .data.* .sdata .sdata.*)
+  }
 
-    __image_end = .;
+  .bss ALIGN(0x10) : {
+    __bss_start = .;
+    *(.bss .bss.* .sbss .sbss.* COMMON)
+    __bss_end = .;
+  }
+
+  /DISCARD/ : {
+    *(.comment)
+    *(.eh_frame*)
+    *(.note*)
+  }
 }

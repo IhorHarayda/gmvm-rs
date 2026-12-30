@@ -1,116 +1,481 @@
-//! Bare-Metal Xbox 360 PowerPC Syscall ABI, Slab+Bump Global Allocator, and Panic Handler.
+//! Official Xbox 360 Kernel (`xboxkrnl.exe`) & XAM (`xam.xex`) Import Bindings,
+//! Xenos `VdSwap` Framebuffer Presenter, and Segregated-Freelist Global Allocator!
 //!
-//! Active only when compiling for bare-metal PowerPC Big-Endian (`target_os = "none"`).
+//! ZERO custom syscalls — calls 100% authentic Xbox 360 XEX2 import thunks at `0x8201_0000`
+//! compatible with BOTH `xenia-rs` AND official C++ Xenia Canary / real Xbox 360!
 
 #![cfg(target_os = "none")]
+#![allow(dead_code)]
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::arch::asm;
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-/// Xenia-RS / Xbox 360 Guest Syscall Numbers (passed in `r0` to PowerPC `sc` instruction;
-/// args in `r3..r6`, return value in `r3`).
-pub mod sys {
-    pub const DBG_PRINT: u32 = 0x0001;
-    pub const ALLOC_VIRTUAL: u32 = 0x0002;
-    pub const XAM_INPUT_GET_STATE: u32 = 0x0010;
-    pub const XENOS_PRESENT_RGBA: u32 = 0x0020;
-    pub const APU_SUBMIT_PCM16: u32 = 0x0030;
-    pub const DISC_OPEN: u32 = 0x0040;
-    pub const DISC_SIZE: u32 = 0x0041;
-    pub const DISC_READ_AT: u32 = 0x0042;
-    pub const EXIT_PROCESS: u32 = 0x00FF;
+/// Fixed official Xbox 360 Import Thunk addresses injected by `elf2xex` in `.text.imports` (`0x8201_0000`).
+/// Both official Xenia Canary (`XexModule::SetupLibraryImports`) and `xenia-rs` bind these slots to the
+/// real `xboxkrnl.exe` and `xam.xex` kernel exports!
+mod imp {
+    pub const DBG_PRINT: u32 = 0x8201_0000;                        // xboxkrnl 0x0003
+    pub const EX_TERMINATE_THREAD: u32 = 0x8201_0010;              // xboxkrnl 0x0019
+    pub const KE_DELAY_EXECUTION_THREAD: u32 = 0x8201_0020;        // xboxkrnl 0x005A
+    pub const MM_ALLOCATE_PHYSICAL_MEMORY_EX: u32 = 0x8201_0030;   // xboxkrnl 0x00BA
+    pub const MM_GET_PHYSICAL_ADDRESS: u32 = 0x8201_0040;          // xboxkrnl 0x00BE
+    pub const NT_ALLOCATE_VIRTUAL_MEMORY: u32 = 0x8201_0050;       // xboxkrnl 0x00CC
+    pub const NT_CLOSE: u32 = 0x8201_0060;                         // xboxkrnl 0x00CF
+    pub const NT_OPEN_FILE: u32 = 0x8201_0070;                     // xboxkrnl 0x00DF
+    pub const NT_QUERY_INFORMATION_FILE: u32 = 0x8201_0080;        // xboxkrnl 0x00E8
+    pub const NT_READ_FILE: u32 = 0x8201_0090;                     // xboxkrnl 0x00F0
+    pub const VD_ENABLE_RB_RPTR_WRITEBACK: u32 = 0x8201_00A0;      // xboxkrnl 0x01B6
+    pub const VD_GET_SYSTEM_COMMAND_BUFFER: u32 = 0x8201_00B0;     // xboxkrnl 0x01BD
+    pub const VD_INITIALIZE_ENGINES: u32 = 0x8201_00C0;            // xboxkrnl 0x01C2
+    pub const VD_INITIALIZE_RING_BUFFER: u32 = 0x8201_00D0;        // xboxkrnl 0x01C3
+    pub const VD_SET_DISPLAY_MODE: u32 = 0x8201_00E0;              // xboxkrnl 0x01D3
+    pub const VD_SWAP: u32 = 0x8201_00F0;                          // xboxkrnl 0x025B
+    pub const XAM_INPUT_GET_STATE: u32 = 0x8201_0100;              // xam.xex  0x0191
 }
 
 #[inline(always)]
-pub unsafe fn syscall4(num: u32, a0: u32, a1: u32, a2: u32, a3: u32) -> u32 {
-    let ret: u32;
+unsafe fn call_thunk1(addr: u32, a0: u32) -> u32 {
+    let f: extern "C" fn(u32) -> u32 = unsafe { core::mem::transmute(addr as usize) };
+    f(a0)
+}
+
+#[inline(always)]
+unsafe fn call_thunk2(addr: u32, a0: u32, a1: u32) -> u32 {
+    let f: extern "C" fn(u32, u32) -> u32 = unsafe { core::mem::transmute(addr as usize) };
+    f(a0, a1)
+}
+
+#[inline(always)]
+unsafe fn call_thunk3(addr: u32, a0: u32, a1: u32, a2: u32) -> u32 {
+    let f: extern "C" fn(u32, u32, u32) -> u32 = unsafe { core::mem::transmute(addr as usize) };
+    f(a0, a1, a2)
+}
+
+#[inline(always)]
+unsafe fn call_thunk5(addr: u32, a0: u32, a1: u32, a2: u32, a3: u32, a4: u32) -> u32 {
+    let f: extern "C" fn(u32, u32, u32, u32, u32) -> u32 =
+        unsafe { core::mem::transmute(addr as usize) };
+    f(a0, a1, a2, a3, a4)
+}
+
+#[inline(always)]
+unsafe fn call_thunk6(addr: u32, a0: u32, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32) -> u32 {
+    let f: extern "C" fn(u32, u32, u32, u32, u32, u32) -> u32 =
+        unsafe { core::mem::transmute(addr as usize) };
+    f(a0, a1, a2, a3, a4, a5)
+}
+
+#[inline(always)]
+unsafe fn call_thunk8(
+    addr: u32,
+    a0: u32,
+    a1: u32,
+    a2: u32,
+    a3: u32,
+    a4: u32,
+    a5: u32,
+    a6: u32,
+    a7: u32,
+) -> u32 {
+    let f: extern "C" fn(u32, u32, u32, u32, u32, u32, u32, u32) -> u32 =
+        unsafe { core::mem::transmute(addr as usize) };
+    f(a0, a1, a2, a3, a4, a5, a6, a7)
+}
+
+/// Official Xbox 360 PPC64 ABI 10-argument call for `VdSwap`:
+/// args 0..7 in `r3..r10`, arg 8 (`width_ptr`) at `r1 + 0x54`, arg 9 (`height_ptr`) at `r1 + 0x5C`!
+/// Matches `kernel/util/shim_utils.h::get_arg_stack_ptr<uint32_t>` bit-for-bit in official Xenia Canary!
+#[inline(never)]
+unsafe fn call_vd_swap_10(
+    rb_slot: u32,
+    fetch_ptr: u32,
+    unk2: u32,
+    unk3: u32,
+    unk4: u32,
+    fb_ptr: u32,
+    fmt_ptr: u32,
+    cs_ptr: u32,
+    width_ptr: u32,
+    height_ptr: u32,
+) {
     unsafe {
         asm!(
-            "sc",
-            in("r0") num,
-            inout("r3") a0 => ret,
-            in("r4") a1,
-            in("r5") a2,
-            in("r6") a3,
+            "stwu 1, -112(1)",
+            "stw {a8}, 0x54(1)",
+            "stw {a9}, 0x5C(1)",
+            "mtctr {target}",
+            "bctrl",
+            "addi 1, 1, 112",
+            target = in(reg) imp::VD_SWAP,
+            a8 = in(reg) width_ptr,
+            a9 = in(reg) height_ptr,
+            in("r3") rb_slot,
+            in("r4") fetch_ptr,
+            in("r5") unk2,
+            in("r6") unk3,
+            in("r7") unk4,
+            in("r8") fb_ptr,
+            in("r9") fmt_ptr,
+            in("r10") cs_ptr,
             clobber_abi("C"),
         );
     }
-    ret
 }
 
+/// Print a debug message via official `xboxkrnl.exe::DbgPrint(const char* fmt)`.
 pub fn dbg_print(msg: &str) {
+    let mut buf = [0u8; 512];
+    let n = msg.len().min(509);
+    buf[..n].copy_from_slice(&msg.as_bytes()[..n]);
+    buf[n] = b'\n';
+    buf[n + 1] = 0;
     unsafe {
-        let _ = syscall4(sys::DBG_PRINT, msg.as_ptr() as u32, msg.len() as u32, 0, 0);
+        let _ = call_thunk1(imp::DBG_PRINT, buf.as_ptr() as u32);
     }
 }
 
-pub fn xenos_present_rgba(pixels: &[u8], width: u32, height: u32) -> u32 {
-    unsafe {
-        syscall4(
-            sys::XENOS_PRESENT_RGBA,
-            pixels.as_ptr() as u32,
-            width,
-            height,
-            pixels.len() as u32,
-        )
-    }
-}
-
-pub fn apu_submit_pcm16(samples: &[i16]) -> u32 {
-    unsafe {
-        syscall4(
-            sys::APU_SUBMIT_PCM16,
-            samples.as_ptr() as u32,
-            samples.len() as u32,
-            0,
-            0,
-        )
-    }
-}
-
-pub fn xam_input_get_buttons(user_index: u32) -> u32 {
-    unsafe { syscall4(sys::XAM_INPUT_GET_STATE, user_index, 0, 0, 0) }
-}
-
-/// Open a file from the mounted Xbox 360 GDFX `.iso` disc (`game:\<path>`). Returns handle `>= 1` or `0`.
-pub fn disc_open(path: &str) -> u32 {
-    unsafe { syscall4(sys::DISC_OPEN, path.as_ptr() as u32, path.len() as u32, 0, 0) }
-}
-
-/// Query file size (bytes) of an open Xbox 360 disc handle.
-pub fn disc_size(handle: u32) -> u64 {
-    unsafe { syscall4(sys::DISC_SIZE, handle, 0, 0, 0) as u64 }
-}
-
-/// Stream `buf.len()` bytes starting at `offset` from an open Xbox 360 disc handle directly into `buf`.
-pub fn disc_read_at(handle: u32, offset: u64, buf: &mut [u8]) -> usize {
-    unsafe {
-        syscall4(
-            sys::DISC_READ_AT,
-            handle,
-            offset as u32,
-            buf.as_mut_ptr() as u32,
-            buf.len() as u32,
-        ) as usize
-    }
-}
-
+/// Terminate guest thread cleanly via official `xboxkrnl.exe::ExTerminateThread(exit_code)`.
 pub fn exit_process(code: u32) -> ! {
     unsafe {
-        let _ = syscall4(sys::EXIT_PROCESS, code, 0, 0, 0);
+        let _ = call_thunk1(imp::EX_TERMINATE_THREAD, code);
     }
     loop {}
 }
 
-/// Segregated-freelist + bump `#[global_allocator]` backed by Xbox 360 `ALLOC_VIRTUAL`.
-///
-/// Uses 24 power-of-two size classes (16 B .. 128 MiB) so temporary `Vec` / `String` /
-/// texture decode buffers are recycled instead of exhausting Xbox 360's 512 MiB unified RAM!
+/// Poll Xbox 360 gamepad via official `xam.xex::XamInputGetState(user_index, flags, &state)`.
+#[repr(C)]
+struct XInputStateBe {
+    packet_number: u32,
+    buttons: u16,
+    left_trigger: u8,
+    right_trigger: u8,
+    thumb_lx: i16,
+    thumb_ly: i16,
+    thumb_rx: i16,
+    thumb_ry: i16,
+}
+
+pub fn xam_input_get_buttons(user_index: u32) -> u32 {
+    let mut state = XInputStateBe {
+        packet_number: 0,
+        buttons: 0,
+        left_trigger: 0,
+        right_trigger: 0,
+        thumb_lx: 0,
+        thumb_ly: 0,
+        thumb_rx: 0,
+        thumb_ry: 0,
+    };
+    let rc = unsafe {
+        call_thunk3(
+            imp::XAM_INPUT_GET_STATE,
+            user_index,
+            1, // XINPUT_FLAG_GAMEPAD
+            (&mut state as *mut XInputStateBe) as u32,
+        )
+    };
+    if rc == 0 {
+        state.buttons as u32
+    } else {
+        0
+    }
+}
+
+/// Open a file from `game:\<path>` via official `xboxkrnl.exe::NtOpenFile`.
+#[repr(C)]
+struct XAnsiString {
+    length: u16,
+    max_length: u16,
+    pointer: u32,
+}
+
+#[repr(C)]
+struct XObjectAttributes {
+    root_directory: u32,
+    name_ptr: u32,
+    attributes: u32,
+}
+
+#[repr(C)]
+struct XIoStatusBlock {
+    status: u32,
+    information: u32,
+}
+
+pub fn disc_open(rel_path: &str) -> u32 {
+    let prefix = b"game:\\";
+    let mut path_buf = [0u8; 256];
+    let p_len = prefix.len();
+    let r_len = rel_path.len().min(path_buf.len() - p_len - 1);
+    path_buf[..p_len].copy_from_slice(prefix);
+    path_buf[p_len..p_len + r_len].copy_from_slice(&rel_path.as_bytes()[..r_len]);
+    let total = p_len + r_len;
+    path_buf[total] = 0;
+
+    let ansi = XAnsiString {
+        length: total as u16,
+        max_length: (total + 1) as u16,
+        pointer: path_buf.as_ptr() as u32,
+    };
+    let obj_attr = XObjectAttributes {
+        root_directory: 0,
+        name_ptr: (&ansi as *const XAnsiString) as u32,
+        attributes: 0x40, // OBJ_CASE_INSENSITIVE
+    };
+    let mut iosb = XIoStatusBlock {
+        status: 0,
+        information: 0,
+    };
+    let mut handle: u32 = 0;
+    let status = unsafe {
+        call_thunk6(
+            imp::NT_OPEN_FILE,
+            (&mut handle as *mut u32) as u32,
+            0x8010_0000, // GENERIC_READ | SYNCHRONIZE
+            (&obj_attr as *const XObjectAttributes) as u32,
+            (&mut iosb as *mut XIoStatusBlock) as u32,
+            1,    // FILE_SHARE_READ
+            0x20, // FILE_SYNCHRONOUS_IO_NONALERT
+        )
+    };
+    if status == 0 {
+        handle
+    } else {
+        0
+    }
+}
+
+/// Query file size via official `xboxkrnl.exe::NtQueryInformationFile(..., XFileNetworkOpenInformation = 34)`.
+pub fn disc_size(handle: u32) -> u64 {
+    let mut iosb = XIoStatusBlock {
+        status: 0,
+        information: 0,
+    };
+    let mut info = [0u8; 56]; // X_FILE_NETWORK_OPEN_INFORMATION (end_of_file at +0x28!)
+    let status = unsafe {
+        call_thunk5(
+            imp::NT_QUERY_INFORMATION_FILE,
+            handle,
+            (&mut iosb as *mut XIoStatusBlock) as u32,
+            info.as_mut_ptr() as u32,
+            info.len() as u32,
+            34, // XFileNetworkOpenInformation
+        )
+    };
+    if status == 0 {
+        u64::from_be_bytes([
+            info[0x28], info[0x29], info[0x2A], info[0x2B], info[0x2C], info[0x2D], info[0x2E],
+            info[0x2F],
+        ])
+    } else {
+        0
+    }
+}
+
+/// Stream bytes at `offset` from an open Xbox 360 file handle via official `xboxkrnl.exe::NtReadFile`.
+pub fn disc_read_at(handle: u32, offset: u64, buf: &mut [u8]) -> usize {
+    let mut iosb = XIoStatusBlock {
+        status: 0,
+        information: 0,
+    };
+    let byte_offset: u64 = offset; // PowerPC Big-Endian native u64 == big-endian in guest memory!
+    let status = unsafe {
+        call_thunk8(
+            imp::NT_READ_FILE,
+            handle,
+            0, // event
+            0, // apc_routine
+            0, // apc_context
+            (&mut iosb as *mut XIoStatusBlock) as u32,
+            buf.as_mut_ptr() as u32,
+            buf.len() as u32,
+            (&byte_offset as *const u64) as u32,
+        )
+    };
+    if status == 0 {
+        iosb.information as usize
+    } else {
+        0
+    }
+}
+
+// ============================================================================
+// Official Xbox 360 Xenos GPU Ring-Buffer + `VdSwap` Framebuffer Presenter!
+// ============================================================================
+
+static VIDEO_INIT: AtomicBool = AtomicBool::new(false);
+static RB_VA: AtomicU32 = AtomicU32::new(0);
+static RB_WPTR_DWORDS: AtomicU32 = AtomicU32::new(0);
+static FB_VA: AtomicU32 = AtomicU32::new(0);
+static FB_CAP_BYTES: AtomicU32 = AtomicU32::new(0);
+static SYS_CMD_BUF: AtomicU32 = AtomicU32::new(0);
+static SYS_CMD_ID: AtomicU32 = AtomicU32::new(0xBEEF_0001);
+
+const RB_SIZE_LOG2: u32 = 13; // 1 << (13 + 3) = 65536 bytes = 16384 dwords!
+const RB_DWORDS: u32 = 16384;
+const CP_RB_WPTR_MMIO: u32 = 0x7FC8_0714; // Xenos GPU register 0x01C5 * 4
+
+fn ensure_video_initialized(needed_fb_bytes: u32) -> bool {
+    if !VIDEO_INIT.load(Ordering::Acquire) {
+        unsafe {
+            let _ = call_thunk5(imp::VD_INITIALIZE_ENGINES, 0x4F81_0000, 0, 0, 0, 0);
+            let _ = call_thunk1(imp::VD_SET_DISPLAY_MODE, 0x4000_0000);
+
+            // Allocate 64 KiB physical ring buffer + 4 KiB rptr writeback + 4 KiB system command buffer
+            let rb_va = call_thunk6(
+                imp::MM_ALLOCATE_PHYSICAL_MEMORY_EX,
+                0,
+                65536,
+                0x404, // PAGE_READWRITE | PAGE_WRITECOMBINE
+                0,
+                0xFFFF_FFFF,
+                0x10000,
+            );
+            let wb_va = call_thunk6(
+                imp::MM_ALLOCATE_PHYSICAL_MEMORY_EX,
+                0,
+                4096,
+                0x404,
+                0,
+                0xFFFF_FFFF,
+                0x1000,
+            );
+            let sys_va = call_thunk6(
+                imp::MM_ALLOCATE_PHYSICAL_MEMORY_EX,
+                0,
+                4096,
+                0x404,
+                0,
+                0xFFFF_FFFF,
+                0x1000,
+            );
+            if rb_va == 0 || wb_va == 0 || sys_va == 0 {
+                return false;
+            }
+            let rb_pa = call_thunk1(imp::MM_GET_PHYSICAL_ADDRESS, rb_va);
+            let wb_pa = call_thunk1(imp::MM_GET_PHYSICAL_ADDRESS, wb_va);
+
+            let _ = call_thunk2(imp::VD_INITIALIZE_RING_BUFFER, rb_pa, RB_SIZE_LOG2);
+            let _ = call_thunk2(imp::VD_ENABLE_RB_RPTR_WRITEBACK, wb_pa, 6);
+
+            let mut id_val: u32 = 0xBEEF_0001;
+            let _ = call_thunk2(
+                imp::VD_GET_SYSTEM_COMMAND_BUFFER,
+                sys_va,
+                (&mut id_val as *mut u32) as u32,
+            );
+
+            RB_VA.store(rb_va, Ordering::Release);
+            SYS_CMD_BUF.store(sys_va, Ordering::Release);
+            SYS_CMD_ID.store(id_val, Ordering::Release);
+            VIDEO_INIT.store(true, Ordering::Release);
+        }
+    }
+
+    let aligned_fb = (needed_fb_bytes + 0xFFFF) & !0xFFFF;
+    if FB_CAP_BYTES.load(Ordering::Acquire) < aligned_fb {
+        let fb_va = unsafe {
+            call_thunk6(
+                imp::MM_ALLOCATE_PHYSICAL_MEMORY_EX,
+                0,
+                aligned_fb,
+                0x404,
+                0,
+                0xFFFF_FFFF,
+                0x10000,
+            )
+        };
+        if fb_va == 0 {
+            return false;
+        }
+        FB_VA.store(fb_va, Ordering::Release);
+        FB_CAP_BYTES.store(aligned_fb, Ordering::Release);
+    }
+    true
+}
+
+/// Present an RGBA8 framebuffer via **100% OFFICIAL XBOX 360 `VdSwap` + Xenos `CP_RB_WPTR`**!
+/// Works natively on BOTH `xenia-rs` AND real official C++ Xenia Canary!
+pub fn xenos_present_rgba(pixels: &[u8], width: u32, height: u32) -> u32 {
+    let pitch_px = (width + 31) & !31;
+    let row_bytes = (pitch_px as usize) * 4;
+    let fb_bytes = (row_bytes * (height as usize)) as u32;
+    if width == 0 || height == 0 || !ensure_video_initialized(fb_bytes) {
+        return 0;
+    }
+
+    let fb_va = FB_VA.load(Ordering::Acquire);
+    let rb_va = RB_VA.load(Ordering::Acquire);
+
+    // Copy RGBA8 pixels into the physical frontbuffer (pitch aligned to 32 pixels = 128 bytes; 640 is already 20*32!)
+    unsafe {
+        let dst = fb_va as *mut u8;
+        if pitch_px == width {
+            core::ptr::copy_nonoverlapping(pixels.as_ptr(), dst, pixels.len());
+        } else {
+            let src_stride = (width as usize) * 4;
+            for y in 0..height as usize {
+                core::ptr::copy_nonoverlapping(
+                    pixels.as_ptr().add(y * src_stride),
+                    dst.add(y * row_bytes),
+                    src_stride,
+                );
+            }
+        }
+    }
+
+    // Build authentic 6-dword `xe_gpu_texture_fetch_t` (stored big-endian in guest memory;
+    // official `VdSwap_entry` calls `copy_and_swap_32_unaligned` to read each dword!).
+    //   dword_0: type=2 (kTexture) | clamp_x/y/z=2 | pitch=(pitch_px>>5)<<22 | tiled=0 (linear!)
+    //   dword_1: format=6 (k_8_8_8_8) | endianness=0 (kNone -> raw RGBA bytes!) | base_address=(fb_va>>12)<<12
+    //   dword_2: size_2d = (width-1) | ((height-1) << 13)
+    //   dword_3: swizzle = (0 | (1<<3) | (2<<6) | (3<<9)) << 1  (RGBA identity)
+    //   dword_4: 0
+    //   dword_5: dimension = 1 (k2DOrStacked) << 9
+    let fetch_dwords: [u32; 6] = [
+        2u32 | (2u32 << 10) | (2u32 << 13) | (2u32 << 16) | ((pitch_px >> 5) << 22),
+        6u32 | (fb_va & 0xFFFF_F000),
+        ((width - 1) & 0x1FFF) | (((height - 1) & 0x1FFF) << 13),
+        (0x0688u32 << 1),
+        0,
+        1u32 << 9,
+    ];
+
+    let wptr = RB_WPTR_DWORDS.load(Ordering::Relaxed);
+    let slot_va = rb_va + wptr * 4;
+    let next_wptr = (wptr + 64) % RB_DWORDS;
+
+    let frontbuffer_va_arg: u32 = fb_va;
+    let tex_fmt_arg: u32 = 6; // TextureFormat::k_8_8_8_8
+    let color_space_arg: u32 = 0; // RGB
+    let width_arg: u32 = width;
+    let height_arg: u32 = height;
+
+    unsafe {
+        call_vd_swap_10(
+            slot_va,
+            fetch_dwords.as_ptr() as u32,
+            0,
+            SYS_CMD_BUF.load(Ordering::Acquire),
+            SYS_CMD_ID.load(Ordering::Acquire),
+            (&frontbuffer_va_arg as *const u32) as u32,
+            (&tex_fmt_arg as *const u32) as u32,
+            (&color_space_arg as *const u32) as u32,
+            (&width_arg as *const u32) as u32,
+            (&height_arg as *const u32) as u32,
+        );
+        // Kick Xenos Command Processor by writing new ring-buffer write pointer to CP_RB_WPTR (`0x7FC8_0714`)!
+        core::ptr::write_volatile(CP_RB_WPTR_MMIO as *mut u32, next_wptr);
+    }
+    RB_WPTR_DWORDS.store(next_wptr, Ordering::Relaxed);
+    1
+}
+
+/// Segregated-freelist + bump `#[global_allocator]` backed by official `xboxkrnl.exe::NtAllocateVirtualMemory`!
 pub struct Xbox360Allocator {
     cursor: AtomicU32,
     limit: AtomicU32,
-    /// Intrusive singly-linked free-list heads (guest addresses) for classes `2^(4+i)` (`16..=128 MiB`).
     free_heads: [AtomicU32; 24],
 }
 
@@ -146,10 +511,21 @@ impl Xbox360Allocator {
             return aligned as *mut u8;
         }
 
-        // Request a fresh slab (at least 8 MiB or the requested block + align) from Xbox 360 virtual heap
-        let chunk = size.saturating_add(align).max(8 * 1024 * 1024);
-        let base = unsafe { syscall4(sys::ALLOC_VIRTUAL, chunk, 0, 0, 0) };
-        if base == 0 {
+        // Request a fresh slab via official `NtAllocateVirtualMemory(&base, &region_size, MEM_COMMIT|MEM_RESERVE|MEM_LARGE_PAGES, PAGE_READWRITE, 0)`!
+        let mut base: u32 = 0;
+        let mut chunk: u32 = size.saturating_add(align).max(8 * 1024 * 1024);
+        chunk = (chunk + 0xFFFF) & !0xFFFF;
+        let status = unsafe {
+            call_thunk5(
+                imp::NT_ALLOCATE_VIRTUAL_MEMORY,
+                (&mut base as *mut u32) as u32,
+                (&mut chunk as *mut u32) as u32,
+                0x2000_3000, // MEM_LARGE_PAGES | MEM_RESERVE | MEM_COMMIT
+                0x0000_0004, // PAGE_READWRITE
+                0,
+            )
+        };
+        if status != 0 || base == 0 {
             return core::ptr::null_mut();
         }
         let aligned_base = (base.wrapping_add(align - 1)) & !(align - 1);
