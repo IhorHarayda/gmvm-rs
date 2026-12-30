@@ -19,14 +19,21 @@ const VIDEO_AUDIO_MAX_SAMPLES: usize = SAMPLE_RATE as usize * 2 * 2;
 struct Clip {
     rate: f64,
     channels: usize,
-    samples: Vec<f32>,
+    samples: Vec<i16>,
 }
 
 impl Clip {
     fn frames(&self) -> usize {
         self.samples.len() / self.channels
     }
+
+    fn byte_len(&self) -> usize {
+        self.samples.len() * 2
+    }
 }
+
+const INV_I16_SCALE: f32 = 1.0 / 32768.0;
+const MAX_CACHED_CLIP_BYTES: usize = 24 * 1024 * 1024; // 24 MiB bounded decoded PCM budget for Xbox 360!
 
 #[derive(Clone)]
 pub(crate) enum SoundBlob {
@@ -1164,6 +1171,7 @@ impl Audio {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(-1),
             Err(err) => return Err(err.into()),
         };
+        self.evict_inactive_clips();
         let id = self.sounds.len() as i32;
         self.sounds.push(Some(Sound {
             name: Arc::from(
@@ -1172,7 +1180,7 @@ impl Audio {
                     .unwrap_or(""),
             ),
             data: None,
-            path: None,
+            path: Some(path),
             group: self.builtin_group,
             index: -1,
             gain: 1.0,
@@ -1190,10 +1198,9 @@ impl Audio {
             if let Some(item) = sound.as_ref().filter(|sound| {
                 sound.index == -1
                     && sound.group == self.builtin_group
-                    && sound.path.is_none()
                     && sound.data.is_none()
             }) {
-                if item.clip.is_some() {
+                if item.clip.is_some() || item.path.is_some() {
                     *sound = None;
                     self.stop(id);
                     return true;
@@ -1201,6 +1208,43 @@ impl Audio {
             }
         }
         false
+    }
+
+    /// Free decoded PCM clips of sounds that have no active playing voices whenever
+    /// decoded audio RAM exceeds `MAX_CACHED_CLIP_BYTES` (24 MiB), keeping Xbox 360 RAM bounded!
+    fn evict_inactive_clips(&mut self) {
+        let total: usize = self
+            .sounds
+            .iter()
+            .flatten()
+            .filter_map(|s| s.clip.as_ref().map(|c| c.byte_len()))
+            .sum();
+        if total <= MAX_CACHED_CLIP_BYTES {
+            return;
+        }
+        let active_assets: HashSet<i32> = self
+            .output
+            .mixer()
+            .voices
+            .values()
+            .map(|v| v.asset)
+            .collect();
+        let mut remaining = total;
+        for (idx, slot) in self.sounds.iter_mut().enumerate() {
+            if remaining <= MAX_CACHED_CLIP_BYTES / 2 {
+                break;
+            }
+            if active_assets.contains(&(idx as i32)) {
+                continue;
+            }
+            if let Some(sound) = slot.as_mut() {
+                if (sound.data.is_some() || sound.path.is_some()) && sound.clip.is_some() {
+                    if let Some(old) = sound.clip.take() {
+                        remaining = remaining.saturating_sub(old.byte_len());
+                    }
+                }
+            }
+        }
     }
 
     pub fn exists(&self, id: i32) -> bool {
@@ -1219,6 +1263,12 @@ impl Audio {
         };
         if group != self.builtin_group {
             self.load_group(root, bundle, group)?;
+        }
+        let needs_decode = self.sounds[asset as usize]
+            .as_ref()
+            .is_some_and(|s| s.clip.is_none());
+        if needs_decode {
+            self.evict_inactive_clips();
         }
         let sound = self.sounds[asset as usize].as_mut().unwrap();
         if sound.clip.is_none() {
@@ -1648,8 +1698,8 @@ impl Mixer {
             let samples = &voice.clip.samples;
             if voice.ramp.is_none() {
                 let base_gain = voice.gain * master * extra_gain;
-                let gain_l = (base_gain * pan_l) as f32;
-                let gain_r = (base_gain * pan_r) as f32;
+                let gain_l = (base_gain * pan_l) as f32 * INV_I16_SCALE;
+                let gain_r = (base_gain * pan_r) as f32 * INV_I16_SCALE;
                 if channels == 2 {
                     for frame in target_buf.chunks_exact_mut(2) {
                         if voice.position >= loop_end_f {
@@ -1670,10 +1720,10 @@ impl Mixer {
                         let frac = voice.position.fract() as f32;
                         let s0 = start * 2;
                         let s1 = next * 2;
-                        let a0 = samples[s0];
-                        let a1 = samples[s0 + 1];
-                        frame[0] += (a0 + (samples[s1] - a0) * frac) * gain_l;
-                        frame[1] += (a1 + (samples[s1 + 1] - a1) * frac) * gain_r;
+                        let a0 = f32::from(samples[s0]);
+                        let a1 = f32::from(samples[s0 + 1]);
+                        frame[0] += (a0 + (f32::from(samples[s1]) - a0) * frac) * gain_l;
+                        frame[1] += (a1 + (f32::from(samples[s1 + 1]) - a1) * frac) * gain_r;
                         voice.position += step;
                     }
                 } else {
@@ -1694,8 +1744,8 @@ impl Mixer {
                             loop_start_idx,
                         );
                         let frac = voice.position.fract() as f32;
-                        let a = samples[start];
-                        let v = a + (samples[next] - a) * frac;
+                        let a = f32::from(samples[start]);
+                        let v = a + (f32::from(samples[next]) - a) * frac;
                         frame[0] += v * gain_l;
                         frame[1] += v * gain_r;
                         voice.position += step;
@@ -1724,17 +1774,18 @@ impl Mixer {
                         voice.ramp = (remaining > seconds).then_some((to, remaining - seconds));
                     }
                     let base_gain = voice.gain * master * extra_gain;
-                    let gain_l = (base_gain * pan_l) as f32;
-                    let gain_r = (base_gain * pan_r) as f32;
+                    let gain_l = (base_gain * pan_l) as f32 * INV_I16_SCALE;
+                    let gain_r = (base_gain * pan_r) as f32 * INV_I16_SCALE;
                     if channels == 2 {
                         let s0 = start * 2;
                         let s1 = next * 2;
-                        frame[0] += (samples[s0] + (samples[s1] - samples[s0]) * interpolation) * gain_l;
-                        frame[1] += (samples[s0 + 1]
-                            + (samples[s1 + 1] - samples[s0 + 1]) * interpolation)
-                            * gain_r;
+                        let a0 = f32::from(samples[s0]);
+                        let a1 = f32::from(samples[s0 + 1]);
+                        frame[0] += (a0 + (f32::from(samples[s1]) - a0) * interpolation) * gain_l;
+                        frame[1] += (a1 + (f32::from(samples[s1 + 1]) - a1) * interpolation) * gain_r;
                     } else {
-                        let v = samples[start] + (samples[next] - samples[start]) * interpolation;
+                        let a = f32::from(samples[start]);
+                        let v = a + (f32::from(samples[next]) - a) * interpolation;
                         frame[0] += v * gain_l;
                         frame[1] += v * gain_r;
                     }
@@ -1987,29 +2038,71 @@ fn decode_ogg_via_ffmpeg(_bytes: &[u8]) -> Option<(u32, usize, Vec<f32>)> {
 
 #[cfg(target_os = "none")]
 fn decode_ogg_vorbis(
-    _bytes: &[u8],
-    _audio_error: &dyn Fn(&dyn crate::std::fmt::Display) -> Error,
-) -> Result<(u32, usize, Vec<f32>)> {
-    Ok((SAMPLE_RATE, 2, vec![0.0; 256]))
+    bytes: &[u8],
+    audio_error: &dyn Fn(&dyn crate::std::fmt::Display) -> Error,
+) -> Result<(u32, usize, Vec<i16>)> {
+    use crate::vorbis_nostd::{OggStreamReader, VorbisError};
+    let mut reader = OggStreamReader::new(Cursor::new(bytes)).map_err(|err| audio_error(&err))?;
+    let rate = reader.ident_hdr.audio_sample_rate;
+    let channels = reader.ident_hdr.audio_channels as usize;
+    let mut samples: Vec<i16> = Vec::new();
+    let mut consecutive_bad = 0usize;
+    let mut fatal_err: Option<VorbisError> = None;
+
+    loop {
+        match reader.read_dec_packet_itl() {
+            Ok(Some(packet)) => {
+                consecutive_bad = 0;
+                if samples.len() + packet.len() > MAX_AUDIO_SAMPLES {
+                    break;
+                }
+                samples.extend_from_slice(&packet);
+            }
+            Ok(None) => break,
+            Err(VorbisError::BadAudio(_)) => {
+                consecutive_bad += 1;
+                if consecutive_bad >= 256 {
+                    break;
+                }
+            }
+            Err(err) => {
+                fatal_err = Some(err);
+                break;
+            }
+        }
+    }
+    if !samples.is_empty() {
+        return Ok((rate, channels, samples));
+    }
+    if let Some(err) = fatal_err {
+        return Err(audio_error(&err));
+    }
+    Err(Error::new(
+        "audio decoding failed: Vorbis bitstream audio decode problem",
+    ))
 }
 
 #[cfg(not(target_os = "none"))]
 fn decode_ogg_vorbis(
     bytes: &[u8],
     audio_error: &dyn Fn(&dyn std::fmt::Display) -> Error,
-) -> Result<(u32, usize, Vec<f32>)> {
+) -> Result<(u32, usize, Vec<i16>)> {
     let mut reader = match lewton::inside_ogg::OggStreamReader::new(Cursor::new(bytes)) {
         Ok(reader) => reader,
         Err(err) => {
-            if let Some(decoded) = decode_ogg_via_ffmpeg(bytes) {
-                return Ok(decoded);
+            if let Some((sr, ch, f32s)) = decode_ogg_via_ffmpeg(bytes) {
+                let pcm = f32s
+                    .into_iter()
+                    .map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16)
+                    .collect();
+                return Ok((sr, ch, pcm));
             }
             return Err(audio_error(&err));
         }
     };
     let rate = reader.ident_hdr.audio_sample_rate;
     let channels = reader.ident_hdr.audio_channels as usize;
-    let mut samples = Vec::new();
+    let mut samples: Vec<i16> = Vec::new();
     let mut bad_packets = 0usize;
     let mut consecutive_bad = 0usize;
     let mut fatal_err: Option<lewton::VorbisError> = None;
@@ -2021,12 +2114,10 @@ fn decode_ogg_vorbis(
                 if samples.len() + packet.len() > MAX_AUDIO_SAMPLES {
                     return Err(Error::new("decoded audio exceeds runtime limit"));
                 }
-                samples.extend(packet.into_iter().map(|sample| f32::from(sample) / 32768.0));
+                samples.extend_from_slice(&packet);
             }
             Ok(None) => break,
             Err(lewton::VorbisError::BadAudio(_)) => {
-                // Real libvorbis skips 0-byte EOS/padding or malformed packets instead of
-                // aborting the entire stream.
                 bad_packets += 1;
                 consecutive_bad += 1;
                 if consecutive_bad >= 256 {
@@ -2040,11 +2131,13 @@ fn decode_ogg_vorbis(
         }
     }
 
-    // If lewton hit repeated packet decode errors (or decoded nothing), prefer libvorbis via
-    // ffmpeg when available on desktop so tracks with non-standard Vorbis bitstreams still play.
     if samples.is_empty() || bad_packets > 2 || fatal_err.is_some() {
-        if let Some(decoded) = decode_ogg_via_ffmpeg(bytes) {
-            return Ok(decoded);
+        if let Some((sr, ch, f32s)) = decode_ogg_via_ffmpeg(bytes) {
+            let pcm = f32s
+                .into_iter()
+                .map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16)
+                .collect();
+            return Ok((sr, ch, pcm));
         }
     }
     if !samples.is_empty() {
@@ -2064,11 +2157,15 @@ fn decode(bytes: &[u8]) -> Result<Clip> {
     let (rate, channels, samples) = if bytes.starts_with(b"OggS") {
         decode_ogg_vorbis(bytes, &audio_error)?
     } else if bytes.starts_with(b"RIFF") {
-        let (sr, ch, samples) = crate::nostd_codecs::decode_wav_f32(bytes)?;
-        if samples.len() > MAX_AUDIO_SAMPLES {
+        let (sr, ch, f32s) = crate::nostd_codecs::decode_wav_f32(bytes)?;
+        if f32s.len() > MAX_AUDIO_SAMPLES {
             return Err(Error::new("decoded audio exceeds runtime limit"));
         }
-        (sr, ch as usize, samples)
+        let pcm = f32s
+            .into_iter()
+            .map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16)
+            .collect();
+        (sr, ch as usize, pcm)
     } else {
         return Err(Error::new(
             "unsupported sound encoding (expected WAV or Ogg Vorbis)",

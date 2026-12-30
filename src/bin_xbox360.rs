@@ -15,8 +15,9 @@ mod baremetal {
     use core::panic::PanicInfo;
     use gmvm::gmpk::GmpkArchive;
     use gmvm::xbox360_sys::{
-        dbg_print, exit_process, sleep_100ns, xam_input_get_state, xam_input_set_rumble,
-        xenos_present_rgba, Xbox360Allocator,
+        dbg_print, exit_process, ke_query_system_time, sleep_100ns, xam_input_get_state,
+        xam_input_set_rumble, xaudio_init, xaudio_push_stereo_44100, xenos_present_rgba,
+        Xbox360Allocator,
     };
     use gmvm::Xbox360GameRuntime;
 
@@ -123,11 +124,15 @@ mod baremetal {
                 exit_process(3);
             }
         };
+        let mut compiled_shaders = rt.compile_xenos_shaders();
+        let mut last_gen = rt.game_generation();
+        let xenos_ok_count = compiled_shaders.iter().filter(|s| s.is_some()).count();
+        let xaudio_ok = xaudio_init();
         let (nw, nh) = rt.vm.window_size();
         let fps = rt.target_fps();
         dbg_print(&format!(
-            "[GMVM] Booted 'data.win' on bare-metal PowerPC Big-Endian! native={}x{}, fps={:.1} (Xbox 360 Gamepad x4 + Rumble ON)",
-            nw, nh, fps
+            "[GMVM] Booted 'data.win' on bare-metal PowerPC Big-Endian! native={}x{}, fps={:.1} (Gamepad x4 + Rumble + XAudio={} + XenosR500 shaders={}/{})",
+            nw, nh, fps, if xaudio_ok { "ON" } else { "OFF" }, xenos_ok_count, compiled_shaders.len()
         ));
 
         let max_frames: u32 = option_env!("GMVM_MAX_FRAMES")
@@ -144,6 +149,7 @@ mod baremetal {
 
         let mut frame: u32 = 0;
         loop {
+            let t0 = ke_query_system_time();
             poll_xbox360_gamepads(&mut rt);
 
             let target_fps = rt.target_fps().max(1.0);
@@ -152,18 +158,34 @@ mod baremetal {
                 dbg_print(&format!("GMVM tick error on frame {frame}: {e}"));
                 exit_process(4);
             }
+            if rt.game_generation() != last_gen {
+                last_gen = rt.game_generation();
+                compiled_shaders = rt.compile_xenos_shaders();
+                let ok_cnt = compiled_shaders.iter().filter(|s| s.is_some()).count();
+                dbg_print(&format!(
+                    "[XENOS] Chapter generation {} loaded — transpiled {}/{} GameMaker GLSL shaders -> Xenos R500 microcode!",
+                    last_gen, ok_cnt, compiled_shaders.len()
+                ));
+            }
             let (w, h, pixels) = rt.frame_rgba();
             if w > 0 && h > 0 && pixels.len() == (w as usize) * (h as usize) * 4 {
                 let _ = xenos_present_rgba(pixels, w, h);
+            }
+            let audio_pcm = rt.audio_samples_f32();
+            if !audio_pcm.is_empty() {
+                xaudio_push_stereo_44100(audio_pcm);
             }
             frame = frame.wrapping_add(1);
             if max_frames > 0 && frame >= max_frames {
                 break;
             }
-            // Pace smoothly to target_fps (~30 FPS for DELTARUNE) via official KeDelayExecutionThread!
+            // Exact adaptive 30.0 FPS pacing via KeQuerySystemTime + KeDelayExecutionThread!
             if max_frames == 0 {
                 let frame_100ns = (10_000_000.0 / target_fps) as u64;
-                sleep_100ns(frame_100ns.saturating_sub(35_000));
+                let elapsed = ke_query_system_time().saturating_sub(t0);
+                if elapsed + 10_000 < frame_100ns {
+                    sleep_100ns(frame_100ns - elapsed);
+                }
             }
         }
         dbg_print(&format!(

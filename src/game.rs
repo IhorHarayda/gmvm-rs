@@ -2549,20 +2549,34 @@ impl World {
     pub fn list_dir_merged(&self, dir: &str) -> Vec<String> {
         let mut seen = std::collections::BTreeSet::new();
         let mut out = Vec::new();
-        let bases: [&Path; 2] = [&self.save_root, &self.root];
-        for base in bases {
-            let target = if dir.is_empty() {
-                Some(base.to_path_buf())
+        let bases: [&Path; 3] = [&self.save_root, &self.root, &self.bundle_root];
+        let normalized = dir.replace('\\', "/");
+        let trimmed = normalized.trim_start_matches('/');
+        let root_str = crate::vfs::normalize(&self.root);
+        let stripped = if !root_str.is_empty() {
+            let prefix = format!("{root_str}/");
+            if trimmed.to_ascii_lowercase().starts_with(&prefix.to_ascii_lowercase()) {
+                Some(&trimmed[prefix.len()..])
             } else {
-                let normalized = dir.replace('\\', "/");
-                Self::resolve_under_base(base, Path::new(&normalized))
-                    .filter(|p| self.is_allowed_path(p))
-            };
-            if let Some(target) = target {
-                if let Ok(names) = crate::vfs::read_dir_names(&target) {
-                    for name in names {
-                        if seen.insert(name.to_ascii_lowercase()) {
-                            out.push(name);
+                None
+            }
+        } else {
+            None
+        };
+        for base in bases {
+            for rel in [Some(normalized.as_str()), stripped].into_iter().flatten() {
+                let target = if rel.is_empty() {
+                    Some(base.to_path_buf())
+                } else {
+                    Self::resolve_under_base(base, Path::new(rel))
+                        .filter(|p| self.is_allowed_path(p))
+                };
+                if let Some(target) = target {
+                    if let Ok(names) = crate::vfs::read_dir_names(&target) {
+                        for name in names {
+                            if seen.insert(name.to_ascii_lowercase()) {
+                                out.push(name);
+                            }
                         }
                     }
                 }
@@ -6323,9 +6337,15 @@ impl Vm {
         self.world.pads.advance();
         self.world.input.end_tick();
         self.world.ticks += 1;
+        // Keep decoded RGBA texture pages strictly within 48 MiB on Xbox 360 so large chapters
+        // (e.g. Chapter 5 Hometown / Toriel's house exit) never exhaust console RAM!
+        if self.world.ticks % 15 == 0 {
+            self.world.assets.graphics.trim_decoded_textures(48 * 1024 * 1024);
+        }
         if self.world.restart_requested {
             self.restart_game_if_requested()?;
         } else if let Some(next) = self.world.next_room.take() {
+            self.world.assets.graphics.trim_decoded_textures(24 * 1024 * 1024);
             self.change_room(next)?;
         }
         self.change_game_if_requested()?;

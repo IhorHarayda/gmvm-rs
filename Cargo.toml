@@ -31,6 +31,7 @@ font8x8 = { version = "0.3.1", default-features = false, features = ["unicode"] 
 serde_json = { version = "1.0", default-features = false, features = ["alloc"] }
 libbz2-rs-sys = { version = "0.2.7", default-features = false, features = ["rust-allocator"] }
 hashbrown = { version = "0.15", default-features = false, features = ["default-hasher"] }
+tinyvec = { version = "1.0", default-features = false, features = ["alloc"] }
 libm = "0.2"
 
 [target.'cfg(not(target_os = "none"))'.dependencies]

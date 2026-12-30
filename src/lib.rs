@@ -42,8 +42,10 @@ pub mod gpu_cmd;
 pub mod inflate;
 pub mod layer_fx;
 pub mod nostd_codecs;
+pub mod vorbis_nostd;
 pub mod sequences;
 pub mod shader_transpiler;
+pub mod xenos_gpu;
 
 mod archive;
 mod audio;
@@ -164,6 +166,14 @@ impl Xbox360GameRuntime {
 
     pub fn audio_samples_f32(&self) -> &[f32] {
         self.vm.audio_samples()
+    }
+
+    pub fn game_generation(&self) -> u64 {
+        self.vm.world.game_generation
+    }
+
+    pub fn compile_xenos_shaders(&self) -> alloc::vec::Vec<Option<xenos_gpu::XenosShaderProgram>> {
+        xenos_gpu::compile_chapter_shaders(&self.vm.world.assets.shader_sources)
     }
 }
 
@@ -329,6 +339,35 @@ mod xbox360_vfs_tests {
                 rt.vm.world.room,
                 rt.vm.world.instances.len(),
                 rt.vm.window_size()
+            );
+        }
+
+        // Verify pure-Rust #![no_std] Ogg Vorbis decoder on real DELTARUNE AUDIO_INTRONOISE.ogg + mus/battle.ogg!
+        for ogg_rel in ["chapter5_windows/AUDIO_INTRONOISE.ogg", "mus/battle.ogg"] {
+            let raw = vfs::read(ogg_rel).expect("read ogg from gmpk");
+            let mut rdr = vorbis_nostd::OggStreamReader::new(std::io::Cursor::new(raw.as_slice()))
+                .expect("vorbis_nostd open");
+            let rate = rdr.ident_hdr.audio_sample_rate;
+            let ch = rdr.ident_hdr.audio_channels;
+            let mut total = 0usize;
+            while let Ok(Some(pkt)) = rdr.read_dec_packet_itl() {
+                total += pkt.len();
+            }
+            assert!(total > 44100, "vorbis_nostd must decode real PCM for {ogg_rel}");
+            println!("vorbis_nostd decoded {ogg_rel}: {rate} Hz, {ch}ch, {total} samples!");
+        }
+
+        // Verify Chapter 5 Toriel's house (room 16) -> Krisyard exit (room 18) runs cleanly with zero errors!
+        for target_room in [72i32, 13, 16, 18] {
+            rt.vm.world.next_room = Some(target_room);
+            for f in 0..10 {
+                rt.tick_frame(33_333.3)
+                    .unwrap_or_else(|e| panic!("ch5 room {target_room} frame {f} failed: {e}"));
+            }
+            println!(
+                "Ch5 room {target_room} OK! active_room={}, instances={}",
+                rt.vm.world.room,
+                rt.vm.world.instances.len()
             );
         }
     }

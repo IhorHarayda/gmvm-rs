@@ -32,8 +32,11 @@ mod imp {
     pub const VD_SET_DISPLAY_MODE: u32 = 0x8201_00E0;              // xboxkrnl 0x01D3
     pub const VD_SWAP: u32 = 0x8201_00F0;                          // xboxkrnl 0x025B
     pub const NT_FREE_VIRTUAL_MEMORY: u32 = 0x8201_0100;           // xboxkrnl 0x00DC
-    pub const XAM_INPUT_GET_STATE: u32 = 0x8201_0110;              // xam.xex  0x0191
-    pub const XAM_INPUT_SET_STATE: u32 = 0x8201_0120;              // xam.xex  0x0192
+    pub const XAUDIO_REGISTER_RENDER_DRIVER_CLIENT: u32 = 0x8201_0110; // xboxkrnl 0x01F3
+    pub const XAUDIO_SUBMIT_RENDER_DRIVER_FRAME: u32 = 0x8201_0120;    // xboxkrnl 0x01F5
+    pub const KE_QUERY_SYSTEM_TIME: u32 = 0x8201_0130;             // xboxkrnl 0x0084
+    pub const XAM_INPUT_GET_STATE: u32 = 0x8201_0140;              // xam.xex  0x0191
+    pub const XAM_INPUT_SET_STATE: u32 = 0x8201_0150;              // xam.xex  0x0192
 }
 
 #[inline(always)]
@@ -152,6 +155,15 @@ pub fn exit_process(code: u32) -> ! {
     loop {}
 }
 
+/// Query monotonic Xbox 360 system time in 100ns ticks via official `xboxkrnl.exe::KeQuerySystemTime`.
+pub fn ke_query_system_time() -> u64 {
+    let mut t: u64 = 0;
+    unsafe {
+        let _ = call_thunk1(imp::KE_QUERY_SYSTEM_TIME, (&mut t as *mut u64) as u32);
+    }
+    t
+}
+
 /// Sleep the current Xbox 360 thread for `hundred_ns` * 100 nanoseconds via official
 /// `xboxkrnl.exe::KeDelayExecutionThread(KernelMode=0, alertable=0, &relative_interval)`.
 pub fn sleep_100ns(hundred_ns: u64) {
@@ -167,6 +179,165 @@ pub fn sleep_100ns(hundred_ns: u64) {
             0, // alertable = false
             (&rel_interval as *const i64) as u32,
         );
+    }
+}
+
+// ============================================================================
+// Official Xbox 360 XAudio Render Driver Client (`0x01F3` + `0x01F5`)!
+// Lock-free SPSC stereo 44100 Hz -> 48000 Hz planar 6-channel BE f32 resampler!
+// Works natively on BOTH official Xenia Canary (async worker thread callback)
+// AND `xenia-rs` (direct synchronous frame submission to PulseAudio)!
+// ============================================================================
+
+const AUDIO_RING_FRAMES: usize = 16384; // ~0.37s stereo @ 44100 Hz (power of two)
+const AUDIO_RING_MASK: usize = AUDIO_RING_FRAMES - 1;
+
+static mut AUDIO_RING_L: [f32; AUDIO_RING_FRAMES] = [0.0; AUDIO_RING_FRAMES];
+static mut AUDIO_RING_R: [f32; AUDIO_RING_FRAMES] = [0.0; AUDIO_RING_FRAMES];
+static AUDIO_WRITE_POS: AtomicU32 = AtomicU32::new(0);
+static AUDIO_READ_POS: AtomicU32 = AtomicU32::new(0);
+static XAUDIO_DRIVER: AtomicU32 = AtomicU32::new(0);
+static XAUDIO_CALLBACK_SEEN: AtomicBool = AtomicBool::new(false);
+static mut XAUDIO_FRAME_PLANAR: [f32; 6 * 256] = [0.0; 6 * 256];
+static mut XAUDIO_RESAMP_FRAC: f64 = 0.0;
+static mut XAUDIO_LAST_L: f32 = 0.0;
+static mut XAUDIO_LAST_R: f32 = 0.0;
+
+#[inline]
+unsafe fn fill_and_submit_xaudio_256(driver: u32) {
+    // Resample 44100 Hz stereo ring -> 48000 Hz planar 6ch (256 samples/channel, big-endian native f32!)
+    const STEP: f64 = 44100.0 / 48000.0;
+    let w = AUDIO_WRITE_POS.load(Ordering::Acquire);
+    let mut r = AUDIO_READ_POS.load(Ordering::Relaxed);
+    let mut frac = unsafe { XAUDIO_RESAMP_FRAC };
+    let mut last_l = unsafe { XAUDIO_LAST_L };
+    let mut last_r = unsafe { XAUDIO_LAST_R };
+
+    let frame_ptr = core::ptr::addr_of_mut!(XAUDIO_FRAME_PLANAR) as *mut f32;
+    let ring_l = core::ptr::addr_of!(AUDIO_RING_L) as *const f32;
+    let ring_r = core::ptr::addr_of!(AUDIO_RING_R) as *const f32;
+
+    for i in 0..256usize {
+        let avail = w.wrapping_sub(r);
+        if avail >= 2 {
+            let idx0 = (r as usize) & AUDIO_RING_MASK;
+            let idx1 = (r.wrapping_add(1) as usize) & AUDIO_RING_MASK;
+            let l0 = unsafe { *ring_l.add(idx0) };
+            let r0 = unsafe { *ring_r.add(idx0) };
+            let l1 = unsafe { *ring_l.add(idx1) };
+            let r1 = unsafe { *ring_r.add(idx1) };
+            let f = frac as f32;
+            let sl = (l0 + (l1 - l0) * f).clamp(-1.0, 1.0);
+            let sr = (r0 + (r1 - r0) * f).clamp(-1.0, 1.0);
+            last_l = sl;
+            last_r = sr;
+            unsafe {
+                *frame_ptr.add(i) = sl;
+                *frame_ptr.add(256 + i) = sr;
+            }
+            frac += STEP;
+            if frac >= 1.0 {
+                frac -= 1.0;
+                r = r.wrapping_add(1);
+            }
+        } else if avail == 1 {
+            let idx0 = (r as usize) & AUDIO_RING_MASK;
+            last_l = unsafe { *ring_l.add(idx0) }.clamp(-1.0, 1.0);
+            last_r = unsafe { *ring_r.add(idx0) }.clamp(-1.0, 1.0);
+            unsafe {
+                *frame_ptr.add(i) = last_l;
+                *frame_ptr.add(256 + i) = last_r;
+            }
+            frac += STEP;
+            if frac >= 1.0 {
+                frac -= 1.0;
+                r = r.wrapping_add(1);
+            }
+        } else {
+            // Smooth decay to silence on underrun (zero click!)
+            last_l *= 0.95;
+            last_r *= 0.95;
+            unsafe {
+                *frame_ptr.add(i) = last_l;
+                *frame_ptr.add(256 + i) = last_r;
+            }
+        }
+    }
+    // Channels 2..5 stay 0.0 (already zero-initialized)
+    AUDIO_READ_POS.store(r, Ordering::Release);
+    unsafe {
+        XAUDIO_RESAMP_FRAC = frac;
+        XAUDIO_LAST_L = last_l;
+        XAUDIO_LAST_R = last_r;
+        let _ = call_thunk2(imp::XAUDIO_SUBMIT_RENDER_DRIVER_FRAME, driver, frame_ptr as u32);
+    }
+}
+
+/// Official Xbox 360 XAudio Render Driver callback invoked by Xenia Canary's APU thread every 5.33 ms!
+extern "C" fn xaudio_render_callback(_arg: u32) {
+    XAUDIO_CALLBACK_SEEN.store(true, Ordering::Release);
+    let driver = XAUDIO_DRIVER.load(Ordering::Acquire);
+    if driver != 0 {
+        unsafe { fill_and_submit_xaudio_256(driver) };
+    }
+}
+
+/// Initialize official Xbox 360 XAudio hardware render client (`XAudioRegisterRenderDriverClient`).
+pub fn xaudio_init() -> bool {
+    if XAUDIO_DRIVER.load(Ordering::Acquire) != 0 {
+        return true;
+    }
+    let cb_desc: [u32; 2] = [xaudio_render_callback as *const () as usize as u32, 0];
+    let mut driver: u32 = 0;
+    let status = unsafe {
+        call_thunk2(
+            imp::XAUDIO_REGISTER_RENDER_DRIVER_CLIENT,
+            cb_desc.as_ptr() as u32,
+            (&mut driver as *mut u32) as u32,
+        )
+    };
+    if status == 0 && driver != 0 {
+        XAUDIO_DRIVER.store(driver, Ordering::Release);
+        true
+    } else {
+        false
+    }
+}
+
+/// Push interleaved 44.1 kHz stereo f32 samples from `gmvm` into Xbox 360 XAudio.
+pub fn xaudio_push_stereo_44100(interleaved: &[f32]) {
+    let driver = XAUDIO_DRIVER.load(Ordering::Acquire);
+    if driver == 0 || interleaved.len() < 2 {
+        return;
+    }
+    let mut w = AUDIO_WRITE_POS.load(Ordering::Relaxed);
+    let r = AUDIO_READ_POS.load(Ordering::Acquire);
+    let ring_l = core::ptr::addr_of_mut!(AUDIO_RING_L) as *mut f32;
+    let ring_r = core::ptr::addr_of_mut!(AUDIO_RING_R) as *mut f32;
+
+    for pair in interleaved.chunks_exact(2) {
+        if w.wrapping_sub(r) as usize >= AUDIO_RING_FRAMES - 2 {
+            break; // Ring full — drop excess rather than overwriting unread audio
+        }
+        let idx = (w as usize) & AUDIO_RING_MASK;
+        unsafe {
+            *ring_l.add(idx) = pair[0];
+            *ring_r.add(idx) = pair[1];
+        }
+        w = w.wrapping_add(1);
+    }
+    AUDIO_WRITE_POS.store(w, Ordering::Release);
+
+    // If running on a single-threaded host (e.g., `xenia-rs`) where no async audio thread
+    // invokes `xaudio_render_callback`, synchronously drain into `XAudioSubmitRenderDriverFrame`!
+    if !XAUDIO_CALLBACK_SEEN.load(Ordering::Acquire) {
+        while AUDIO_WRITE_POS
+            .load(Ordering::Relaxed)
+            .wrapping_sub(AUDIO_READ_POS.load(Ordering::Relaxed))
+            >= 240
+        {
+            unsafe { fill_and_submit_xaudio_256(driver) };
+        }
     }
 }
 

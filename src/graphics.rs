@@ -9009,14 +9009,39 @@ struct Image {
     rgba: Vec<u8>,
 }
 
+static TEX_ACCESS_EPOCH: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(1);
+
 struct Texture {
     encoded: Vec<u8>,
     decoded: OnceLock<Result<Image>>,
+    last_used: core::sync::atomic::AtomicU32,
 }
 
 impl Texture {
+    fn new(encoded: Vec<u8>) -> Self {
+        Self {
+            encoded,
+            decoded: OnceLock::new(),
+            last_used: core::sync::atomic::AtomicU32::new(0),
+        }
+    }
+
+    #[cfg(test)]
+    fn from_image(image: Image) -> Self {
+        let cell = OnceLock::new();
+        let _ = cell.get_or_init(|| Ok(image));
+        Self {
+            encoded: Vec::new(),
+            decoded: cell,
+            last_used: core::sync::atomic::AtomicU32::new(u32::MAX),
+        }
+    }
+
     #[inline]
     fn image(&self) -> Result<&Image> {
+        let epoch = TEX_ACCESS_EPOCH.load(core::sync::atomic::Ordering::Relaxed);
+        self.last_used
+            .store(epoch, core::sync::atomic::Ordering::Relaxed);
         self.decoded
             .get_or_init(|| decode_texture(&self.encoded))
             .as_ref()
@@ -9347,10 +9372,7 @@ impl Graphics {
                     .map(|value| value - address)
                     .unwrap_or(reader.remaining());
                 let encoded = reader.take(len)?;
-                Some(Texture {
-                    encoded: encoded.to_vec(),
-                    decoded: OnceLock::new(),
-                })
+                Some(Texture::new(encoded.to_vec()))
             };
             graphics.textures.push(texture);
         }
@@ -9609,7 +9631,45 @@ impl Graphics {
             .get_mut(index as usize)
             .and_then(Option::as_mut)
         {
-            texture.decoded.take();
+            if !texture.encoded.is_empty() {
+                texture.decoded.take();
+            }
+        }
+    }
+
+    /// Advance the LRU epoch and evict least-recently-used decoded RGBA texture pages
+    /// whenever total decoded texture RAM exceeds `budget_bytes` (e.g. 48 MiB on Xbox 360)!
+    /// Evicted pages are transparently re-decoded on demand from `encoded` if needed again.
+    pub fn trim_decoded_textures(&mut self, budget_bytes: usize) {
+        let cur_epoch = TEX_ACCESS_EPOCH.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        let mut total = 0usize;
+        let mut candidates: Vec<(u32, usize, usize)> = Vec::new();
+        for (idx, slot) in self.textures.iter().enumerate() {
+            if let Some(tex) = slot.as_ref() {
+                if let Some(Ok(img)) = tex.decoded.get() {
+                    let bytes = img.rgba.len();
+                    total = total.saturating_add(bytes);
+                    let used = tex.last_used.load(core::sync::atomic::Ordering::Relaxed);
+                    // Only evict pages that can be re-decoded from `encoded` and weren't just used this tick
+                    if !tex.encoded.is_empty() && used < cur_epoch {
+                        candidates.push((used, idx, bytes));
+                    }
+                }
+            }
+        }
+        if total <= budget_bytes || candidates.is_empty() {
+            return;
+        }
+        candidates.sort_unstable_by_key(|&(used, _, _)| used);
+        let target = budget_bytes / 2;
+        for (_, idx, bytes) in candidates {
+            if total <= target {
+                break;
+            }
+            if let Some(tex) = self.textures[idx].as_mut() {
+                tex.decoded.take();
+                total = total.saturating_sub(bytes);
+            }
         }
     }
 
@@ -10130,18 +10190,11 @@ impl Graphics {
     ) -> i32 {
         let (width, height) = image.dimensions();
         let tex_idx = self.textures.len();
-        self.textures.push(Some(Texture {
-            encoded: Vec::new(),
-            decoded: {
-                let cell = OnceLock::new();
-                let _ = cell.set(Ok(Image {
-                    width: width as usize,
-                    height: height as usize,
-                    rgba: image.pixels,
-                }));
-                cell
-            },
-        }));
+        self.textures.push(Some(Texture::from_image(Image {
+            width: width as usize,
+            height: height as usize,
+            rgba: image.pixels,
+        })));
         let page_key = self.pages.len() + 1;
         self.pages.insert(
             page_key,

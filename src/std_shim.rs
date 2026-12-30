@@ -383,6 +383,11 @@ pub mod io {
             Ok(n)
         }
     }
+    impl<R: Read + ?Sized> Read for &mut R {
+        fn read(&mut self, buf: &mut [u8]) -> Result<usize> {
+            (**self).read(buf)
+        }
+    }
 
     pub trait Write {
         fn write(&mut self, buf: &[u8]) -> Result<usize>;
@@ -418,6 +423,11 @@ pub mod io {
 
     pub trait Seek {
         fn seek(&mut self, pos: SeekFrom) -> Result<u64>;
+    }
+    impl<S: Seek + ?Sized> Seek for &mut S {
+        fn seek(&mut self, pos: SeekFrom) -> Result<u64> {
+            (**self).seek(pos)
+        }
     }
 
     pub trait BufRead: Read {
