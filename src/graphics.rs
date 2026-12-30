@@ -329,6 +329,14 @@ impl Gradient {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct CanvasProjectionState {
+    projection: Projection,
+    matrix_mvp: Option<[f64; 16]>,
+    viewport_rect: [f64; 4],
+    clip: [i32; 4],
+}
+
 pub struct Canvas {
     width: u32,
     height: u32,
@@ -571,6 +579,22 @@ impl Canvas {
                 dst_px.copy_from_slice(&src_line[sx_off..sx_off + 4]);
             }
         }
+    }
+
+    pub(crate) fn save_projection_state(&self) -> CanvasProjectionState {
+        CanvasProjectionState {
+            projection: self.projection,
+            matrix_mvp: self.matrix_mvp,
+            viewport_rect: self.viewport_rect,
+            clip: self.clip,
+        }
+    }
+
+    pub(crate) fn restore_projection_state(&mut self, state: CanvasProjectionState) {
+        self.projection = state.projection;
+        self.matrix_mvp = state.matrix_mvp;
+        self.viewport_rect = state.viewport_rect;
+        self.clip = state.clip;
     }
 
     pub(crate) fn reset_projection(&mut self) {

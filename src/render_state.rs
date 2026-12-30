@@ -1,4 +1,4 @@
-use crate::graphics::{Canvas, Color, SpriteDraw};
+use crate::graphics::{Canvas, CanvasProjectionState, Color, SpriteDraw};
 use crate::raster::RasterState;
 use crate::{Error, Result};
 
@@ -268,6 +268,7 @@ impl Default for ParticleSystem {
 pub(crate) struct RenderState {
     surfaces: BTreeMap<i32, Canvas>,
     targets: Vec<i32>,
+    saved_projections: Vec<Option<CanvasProjectionState>>,
     next_surface: i32,
     pub cameras: BTreeMap<i32, Camera>,
     pub room_cameras: Vec<i32>,
@@ -477,7 +478,7 @@ impl RenderState {
     }
 
     pub fn reset_targets(&mut self) {
-        self.targets.clear();
+        while self.reset_target() {}
     }
 
     pub fn has_target(&self) -> bool {
@@ -494,11 +495,14 @@ impl RenderState {
         }
         if id == 0 && self.application_surface_enabled {
             self.targets.push(0);
+            self.saved_projections.push(None);
             return true;
         }
         if let Some(surface) = self.surfaces.get_mut(&id) {
+            let prev = surface.save_projection_state();
             surface.reset_projection();
             self.targets.push(id);
+            self.saved_projections.push(Some(prev));
             true
         } else {
             false
@@ -506,7 +510,15 @@ impl RenderState {
     }
 
     pub fn reset_target(&mut self) -> bool {
-        self.targets.pop().is_some()
+        let Some(id) = self.targets.pop() else {
+            return false;
+        };
+        if let Some(Some(prev)) = self.saved_projections.pop() {
+            if let Some(surface) = self.surfaces.get_mut(&id) {
+                surface.restore_projection_state(prev);
+            }
+        }
+        true
     }
 
     pub fn create_surface(&mut self, width: i32, height: i32) -> Result<i32> {

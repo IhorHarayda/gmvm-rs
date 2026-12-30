@@ -5075,22 +5075,9 @@ impl Vm {
                 }
                 Undefined
             }
-            "view_get_surface_id" => Int(self
-                .world
-                .render
-                .view_surfaces
-                .get(integer(0) as usize)
-                .copied()
-                .unwrap_or(-1)),
+            "view_get_surface_id" => Int(self.world.view_surface_id(integer(0) as usize)),
             "view_set_surface_id" => {
-                if let Some(slot) = self
-                    .world
-                    .render
-                    .view_surfaces
-                    .get_mut(integer(0) as usize)
-                {
-                    *slot = integer(1);
-                }
+                self.world.set_view_surface_id(integer(0) as usize, integer(1));
                 Undefined
             }
             "camera_apply" => {
@@ -11374,5 +11361,89 @@ mod tests {
             .unwrap()
             .real();
         assert!(max_inf.is_infinite() && max_inf.is_sign_positive());
+    }
+
+    #[test]
+    fn view_surface_id_builtin_array_and_nested_surface_projection() {
+        let mut vm = test_vm();
+        let ctx = Context::default();
+        let surf = vm
+            .call_builtin(
+                "surface_create",
+                &ctx,
+                vec![Value::Int(640), Value::Int(480)],
+                0,
+            )
+            .unwrap();
+        let surf_id = surf.id();
+        assert!(surf_id > 0);
+
+        // Built-in view_surface_id array defaults to -1 and syncs with view_set/get_surface_id
+        assert_eq!(vm.world.view_surface_id(1), -1);
+        vm.call_builtin(
+            "view_set_surface_id",
+            &ctx,
+            vec![Value::Int(1), surf.clone()],
+            0,
+        )
+        .unwrap();
+        assert_eq!(vm.world.view_surface_id(1), surf_id);
+        let arr_val = vm
+            .world
+            .get_builtin_var("view_surface_id")
+            .expect("view_surface_id builtin var");
+        if let Value::Array(arr) = arr_val {
+            assert_eq!(arr.borrow()[1].id(), surf_id);
+            arr.borrow_mut()[2] = Value::Int(surf_id);
+        } else {
+            panic!("expected view_surface_id to be an array");
+        }
+        assert_eq!(
+            vm.call_builtin("view_get_surface_id", &ctx, vec![Value::Int(2)], 0)
+                .unwrap()
+                .id(),
+            surf_id
+        );
+
+        // Nested surface_set_target / surface_reset_target must restore prior projection
+        assert!(vm.world.render.set_target(surf_id));
+        let view_proj = crate::raster::Projection::view(
+            [120.0, 40.0, 640.0, 480.0],
+            [0.0, 0.0, 640.0, 480.0],
+            0.0,
+        );
+        vm.world
+            .render
+            .surface_mut(surf_id)
+            .unwrap()
+            .set_projection(view_proj, [0.0, 0.0, 640.0, 480.0]);
+        let before = vm
+            .world
+            .render
+            .surface(surf_id)
+            .unwrap()
+            .projection_forward();
+
+        assert!(vm.world.render.set_target(surf_id));
+        let inner = vm
+            .world
+            .render
+            .surface(surf_id)
+            .unwrap()
+            .projection_forward();
+        assert_ne!(before, inner, "nested set_target resets projection to identity");
+
+        assert!(vm.world.render.reset_target());
+        let after = vm
+            .world
+            .render
+            .surface(surf_id)
+            .unwrap()
+            .projection_forward();
+        assert_eq!(
+            before, after,
+            "reset_target must restore outer view camera projection"
+        );
+        assert!(vm.world.render.reset_target());
     }
 }

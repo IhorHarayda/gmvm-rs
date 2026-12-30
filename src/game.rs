@@ -1903,6 +1903,7 @@ impl World {
             ViewHPort => return self.variables.get("view_hport").cloned(),
             ViewCamera => return self.variables.get("view_camera").cloned(),
             ViewCurrent => return self.variables.get("view_current").cloned(),
+            ViewSurfaceId => return self.variables.get("view_surface_id").cloned(),
             BackgroundColor => return self.variables.get("background_color").cloned(),
             BackgroundShowColor => return self.variables.get("background_showcolor").cloned(),
         })
@@ -1992,6 +1993,10 @@ impl World {
             ViewCurrent => {
                 self.variables
                     .insert(Arc::from("view_current"), value.clone());
+            }
+            ViewSurfaceId => {
+                self.variables
+                    .insert(Arc::from("view_surface_id"), value.clone());
             }
             BackgroundColor => {
                 self.variables
@@ -4067,6 +4072,33 @@ impl World {
         }
     }
 
+    pub(crate) fn view_surface_id(&self, index: usize) -> i32 {
+        if let Some(Value::Array(arr)) = self.variables.get("view_surface_id") {
+            if let Some(val) = arr.borrow().get(index) {
+                return val.id();
+            }
+        }
+        self.render.view_surfaces.get(index).copied().unwrap_or(-1)
+    }
+
+    pub(crate) fn set_view_surface_id(&mut self, index: usize, surface_id: i32) {
+        if let Some(slot) = self.render.view_surfaces.get_mut(index) {
+            *slot = surface_id;
+        }
+        if let Some(Value::Array(arr)) = self.variables.get("view_surface_id") {
+            let mut items = arr.borrow_mut();
+            if index >= items.len() {
+                items.resize(index + 1, Value::Int(-1));
+            }
+            items[index] = Value::Int(surface_id);
+        } else {
+            let mut items = vec![Value::Int(-1); 8.max(index + 1)];
+            items[index] = Value::Int(surface_id);
+            self.variables
+                .insert(Arc::from("view_surface_id"), Value::array(items));
+        }
+    }
+
     fn begin_view(&mut self, view: &ActiveView, port_extent: (u32, u32), full_target: bool) {
         self.variables
             .insert(Arc::from("view_current"), Value::Int(view.index as i32));
@@ -5482,6 +5514,7 @@ impl Vm {
                     "view_yport",
                     "view_wport",
                     "view_hport",
+                    "view_surface_id",
                 ] {
                     if let Some(val) = self.world.variables.get(name) {
                         view_vars.push((name, val.clone()));
@@ -5636,6 +5669,7 @@ impl Vm {
             ("view_yport", views.map(|v| Value::Int(v.port_y))),
             ("view_wport", views.map(|v| Value::Int(v.port_width))),
             ("view_hport", views.map(|v| Value::Int(v.port_height))),
+            ("view_surface_id", [const { Value::Int(-1) }; 8]),
         ] {
             self.world
                 .variables
@@ -6738,13 +6772,7 @@ impl Vm {
                 .get(&cam_id)
                 .map(|c| (c.begin_script.clone(), c.end_script.clone()))
                 .unwrap_or((None, None));
-            let view_surf = self
-                .world
-                .render
-                .view_surfaces
-                .get(view.index)
-                .copied()
-                .unwrap_or(-1);
+            let view_surf = self.world.view_surface_id(view.index);
             let pushed_view_surf = view_surf >= 0 && self.world.render.set_target(view_surf);
             self.world.begin_view(&view, extent, pushed_view_surf);
             if let Some(script) = begin_script.and_then(|s| self.valid_script_callback(s)) {
