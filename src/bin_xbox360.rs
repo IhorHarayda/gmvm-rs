@@ -40,21 +40,25 @@ mod baremetal {
     pub extern "C" fn _start() -> ! {
         dbg_print("=== GMVM-RS Xbox 360 Bare-Metal PowerPC Big-Endian Boot ===");
 
-        if EMBEDDED_GMPK.is_empty() {
-            dbg_print("No GMVM_EMBED_PAK compiled in (build with --features embed-pak).");
-            exit_process(0);
-        }
-
-        let arc = match GmpkArchive::from_embedded(EMBEDDED_GMPK) {
-            Ok(a) => Arc::new(a),
-            Err(e) => {
-                dbg_print(&format!("GMPK mount failed: {e}"));
-                exit_process(2);
+        let (arc, source_label) = if !EMBEDDED_GMPK.is_empty() {
+            match GmpkArchive::from_embedded(EMBEDDED_GMPK) {
+                Ok(a) => (Arc::new(a), format!("embedded .gmpk ({} bytes)", EMBEDDED_GMPK.len())),
+                Err(e) => {
+                    dbg_print(&format!("Embedded GMPK mount failed: {e}"));
+                    exit_process(2);
+                }
+            }
+        } else {
+            match GmpkArchive::open_xbox360_disc("deltarune.gmpk") {
+                Ok(a) => (Arc::new(a), format!("game:\\deltarune.gmpk (ISO streaming)")),
+                Err(e) => {
+                    dbg_print(&format!("ISO GMPK mount failed: {e}"));
+                    exit_process(2);
+                }
             }
         };
         dbg_print(&format!(
-            "[VFS] Mounted embedded .gmpk ({} bytes, {} files, {} unique 64 KiB chunks)",
-            EMBEDDED_GMPK.len(),
+            "[VFS] Mounted {source_label} ({} files, {} unique 64 KiB chunks, 1 MiB LRU cache)",
             arc.entry_count(),
             arc.unique_chunk_count()
         ));

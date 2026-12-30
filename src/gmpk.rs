@@ -36,6 +36,8 @@ pub struct GmpkEntry {
 
 enum GmpkBacking {
     Embedded(&'static [u8]),
+    #[cfg(target_os = "none")]
+    Xbox360Disc { handle: u32, size: u64 },
     #[cfg(not(target_os = "none"))]
     File(Mutex<File>),
 }
@@ -55,6 +57,24 @@ impl GmpkBacking {
                     ));
                 }
                 Ok(slice[start..end].to_vec())
+            }
+            #[cfg(target_os = "none")]
+            Self::Xbox360Disc { handle, size } => {
+                if offset.saturating_add(len as u64) > *size {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "gmpk Xbox 360 disc OOB",
+                    ));
+                }
+                let mut buf = vec![0u8; len];
+                let got = crate::xbox360_sys::disc_read_at(*handle, offset, &mut buf);
+                if got != len {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "gmpk Xbox 360 disc short read",
+                    ));
+                }
+                Ok(buf)
             }
             #[cfg(not(target_os = "none"))]
             Self::File(file_mtx) => {
@@ -116,6 +136,19 @@ pub struct GmpkArchive {
 impl GmpkArchive {
     pub fn from_embedded(bytes: &'static [u8]) -> io::Result<Self> {
         Self::parse(GmpkBacking::Embedded(bytes))
+    }
+
+    #[cfg(target_os = "none")]
+    pub fn open_xbox360_disc(iso_rel_path: &str) -> io::Result<Self> {
+        let handle = crate::xbox360_sys::disc_open(iso_rel_path);
+        if handle == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("game:\\{iso_rel_path} not found on Xbox 360 ISO"),
+            ));
+        }
+        let size = crate::xbox360_sys::disc_size(handle);
+        Self::parse(GmpkBacking::Xbox360Disc { handle, size })
     }
 
     #[cfg(not(target_os = "none"))]

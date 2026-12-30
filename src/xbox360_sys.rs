@@ -16,6 +16,9 @@ pub mod sys {
     pub const XAM_INPUT_GET_STATE: u32 = 0x0010;
     pub const XENOS_PRESENT_RGBA: u32 = 0x0020;
     pub const APU_SUBMIT_PCM16: u32 = 0x0030;
+    pub const DISC_OPEN: u32 = 0x0040;
+    pub const DISC_SIZE: u32 = 0x0041;
+    pub const DISC_READ_AT: u32 = 0x0042;
     pub const EXIT_PROCESS: u32 = 0x00FF;
 }
 
@@ -68,6 +71,29 @@ pub fn apu_submit_pcm16(samples: &[i16]) -> u32 {
 
 pub fn xam_input_get_buttons(user_index: u32) -> u32 {
     unsafe { syscall4(sys::XAM_INPUT_GET_STATE, user_index, 0, 0, 0) }
+}
+
+/// Open a file from the mounted Xbox 360 GDFX `.iso` disc (`game:\<path>`). Returns handle `>= 1` or `0`.
+pub fn disc_open(path: &str) -> u32 {
+    unsafe { syscall4(sys::DISC_OPEN, path.as_ptr() as u32, path.len() as u32, 0, 0) }
+}
+
+/// Query file size (bytes) of an open Xbox 360 disc handle.
+pub fn disc_size(handle: u32) -> u64 {
+    unsafe { syscall4(sys::DISC_SIZE, handle, 0, 0, 0) as u64 }
+}
+
+/// Stream `buf.len()` bytes starting at `offset` from an open Xbox 360 disc handle directly into `buf`.
+pub fn disc_read_at(handle: u32, offset: u64, buf: &mut [u8]) -> usize {
+    unsafe {
+        syscall4(
+            sys::DISC_READ_AT,
+            handle,
+            offset as u32,
+            buf.as_mut_ptr() as u32,
+            buf.len() as u32,
+        ) as usize
+    }
 }
 
 pub fn exit_process(code: u32) -> ! {
