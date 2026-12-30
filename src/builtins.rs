@@ -11446,4 +11446,25 @@ mod tests {
         );
         assert!(vm.world.render.reset_target());
     }
+
+    #[test]
+    fn call_value_with_duped_callable_receiver_keeps_caller_self() {
+        let mut vm = test_vm();
+        let ctx = Context::default();
+        let callable = Value::Builtin(Arc::from("abs"));
+        // GML emits `Push arr[i]; Dup; CallValue` where receiver is a copy of the callable itself.
+        let res = vm
+            .call_value(callable.clone(), callable, &ctx, vec![Value::Int(-7)], 0)
+            .expect("call_value with callable receiver must not resolve id() == 0 as object selector");
+        assert_eq!(res.integer(), 7);
+
+        let unbound = Value::Method(std::rc::Rc::new(crate::value::Method {
+            target: crate::value::Callable::Builtin(Arc::from("abs")),
+            receiver: Value::Undefined,
+        }));
+        let res2 = vm
+            .call_value(unbound.clone(), unbound, &ctx, vec![Value::Int(-42)], 0)
+            .expect("call_value with unbound method receiver must keep caller self");
+        assert_eq!(res2.integer(), 42);
+    }
 }
