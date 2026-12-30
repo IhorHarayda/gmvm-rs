@@ -32,6 +32,7 @@ mod imp {
     pub const VD_SET_DISPLAY_MODE: u32 = 0x8201_00E0;              // xboxkrnl 0x01D3
     pub const VD_SWAP: u32 = 0x8201_00F0;                          // xboxkrnl 0x025B
     pub const XAM_INPUT_GET_STATE: u32 = 0x8201_0100;              // xam.xex  0x0191
+    pub const XAM_INPUT_SET_STATE: u32 = 0x8201_0110;              // xam.xex  0x0192
 }
 
 #[inline(always)]
@@ -143,7 +144,36 @@ pub fn exit_process(code: u32) -> ! {
     loop {}
 }
 
-/// Poll Xbox 360 gamepad via official `xam.xex::XamInputGetState(user_index, flags, &state)`.
+/// Sleep the current Xbox 360 thread for `hundred_ns` * 100 nanoseconds via official
+/// `xboxkrnl.exe::KeDelayExecutionThread(KernelMode=0, alertable=0, &relative_interval)`.
+pub fn sleep_100ns(hundred_ns: u64) {
+    if hundred_ns == 0 {
+        return;
+    }
+    // Negative 64-bit value = relative duration in 100ns units (PowerPC Big-Endian native!)
+    let rel_interval: i64 = -(hundred_ns as i64);
+    unsafe {
+        let _ = call_thunk3(
+            imp::KE_DELAY_EXECUTION_THREAD,
+            0, // KernelMode
+            0, // alertable = false
+            (&rel_interval as *const i64) as u32,
+        );
+    }
+}
+
+/// Full Xbox 360 controller snapshot returned by `xam.xex::XamInputGetState`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct XInputGamepad {
+    pub buttons: u16,
+    pub left_trigger: u8,
+    pub right_trigger: u8,
+    pub thumb_lx: i16,
+    pub thumb_ly: i16,
+    pub thumb_rx: i16,
+    pub thumb_ry: i16,
+}
+
 #[repr(C)]
 struct XInputStateBe {
     packet_number: u32,
@@ -156,7 +186,16 @@ struct XInputStateBe {
     thumb_ry: i16,
 }
 
-pub fn xam_input_get_buttons(user_index: u32) -> u32 {
+#[repr(C)]
+struct XInputVibrationBe {
+    left_motor_speed: u16,
+    right_motor_speed: u16,
+}
+
+/// Poll Xbox 360 gamepad via official `xam.xex::XamInputGetState(user_index, flags, &state)`.
+/// Returns `Some(XInputGamepad)` when controller `user_index` (`0..4`) is connected (`ERROR_SUCCESS == 0`),
+/// or `None` when disconnected.
+pub fn xam_input_get_state(user_index: u32) -> Option<XInputGamepad> {
     let mut state = XInputStateBe {
         packet_number: 0,
         buttons: 0,
@@ -176,10 +215,40 @@ pub fn xam_input_get_buttons(user_index: u32) -> u32 {
         )
     };
     if rc == 0 {
-        state.buttons as u32
+        Some(XInputGamepad {
+            buttons: state.buttons,
+            left_trigger: state.left_trigger,
+            right_trigger: state.right_trigger,
+            thumb_lx: state.thumb_lx,
+            thumb_ly: state.thumb_ly,
+            thumb_rx: state.thumb_rx,
+            thumb_ry: state.thumb_ry,
+        })
     } else {
-        0
+        None
     }
+}
+
+/// Set Xbox 360 controller rumble motors via official `xam.xex::XamInputSetState`.
+pub fn xam_input_set_rumble(user_index: u32, left: f64, right: f64) {
+    let vib = XInputVibrationBe {
+        left_motor_speed: (left.clamp(0.0, 1.0) * 65535.0) as u16,
+        right_motor_speed: (right.clamp(0.0, 1.0) * 65535.0) as u16,
+    };
+    unsafe {
+        let _ = call_thunk3(
+            imp::XAM_INPUT_SET_STATE,
+            user_index,
+            0,
+            (&vib as *const XInputVibrationBe) as u32,
+        );
+    }
+}
+
+pub fn xam_input_get_buttons(user_index: u32) -> u32 {
+    xam_input_get_state(user_index)
+        .map(|g| g.buttons as u32)
+        .unwrap_or(0)
 }
 
 /// Open a file from `game:\<path>` via official `xboxkrnl.exe::NtOpenFile`.

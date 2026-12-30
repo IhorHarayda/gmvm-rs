@@ -4,12 +4,13 @@ use crate::{float_ext::FloatMath as _, std};
 #[cfg(target_os = "none")]
 #[allow(unused_imports)]
 use alloc::{borrow::ToOwned, boxed::Box, format, string::{String, ToString}, vec, vec::Vec};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Default)]
 pub(crate) struct Gamepads {
     devices: BTreeMap<i32, Pad>,
     pub available: bool,
+    pending_events: VecDeque<(&'static str, i32)>,
 }
 
 struct Pad {
@@ -27,6 +28,7 @@ struct Pad {
 
 impl Gamepads {
     pub fn update(&mut self, slot: i32, name: &str, buttons: [f64; 16], axes: [f64; 4]) {
+        let is_new = !self.devices.contains_key(&slot);
         let device = self.devices.entry(slot).or_insert_with(|| Pad {
             name: name.to_owned(),
             buttons: [0.0; 16],
@@ -41,10 +43,27 @@ impl Gamepads {
         });
         device.buttons = buttons;
         device.axes = axes;
+        if is_new {
+            self.pending_events.push_back(("gamepad discovered", slot));
+        }
     }
 
     pub fn remove(&mut self, slot: i32) {
-        self.devices.remove(&slot);
+        if self.devices.remove(&slot).is_some() {
+            self.pending_events.push_back(("gamepad lost", slot));
+        }
+    }
+
+    pub fn take_event(&mut self) -> Option<(&'static str, i32)> {
+        self.pending_events.pop_front()
+    }
+
+    /// Re-queue `"gamepad discovered"` for all currently connected pads (e.g. after `game_change`
+    /// so the newly loaded chapter's `obj_gamecontroller` Async - System event discovers them!).
+    pub fn requeue_connected(&mut self) {
+        for &slot in self.devices.keys() {
+            self.pending_events.push_back(("gamepad discovered", slot));
+        }
     }
 
     pub fn connected(&self, slot: i32) -> bool {

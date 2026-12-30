@@ -116,7 +116,17 @@ pub struct Xbox360GameRuntime {
 impl Xbox360GameRuntime {
     /// Boot directly from a mounted `.gmpk` archive (embedded or disk-streamed).
     /// `entry_rel` defaults to `"data.win"` (or e.g. `"chapter5_windows/data.win"`).
+    /// Enables Xbox 360 gamepads BEFORE `start_game()` so GML `Create`/`Game Start` scripts
+    /// immediately detect connected controllers!
     pub fn boot_from_gmpk(archive: Arc<gmpk::GmpkArchive>, entry_rel: &str) -> Result<Self> {
+        Self::boot_from_gmpk_with_setup(archive, entry_rel, |_| {})
+    }
+
+    pub fn boot_from_gmpk_with_setup(
+        archive: Arc<gmpk::GmpkArchive>,
+        entry_rel: &str,
+        setup: impl FnOnce(&mut Vm),
+    ) -> Result<Self> {
         vfs::mount_gmpk(archive);
         let norm = vfs::normalize(Path::new(entry_rel));
         // Free the temporary raw `data.win` byte vector immediately before `start_game()`
@@ -130,6 +140,8 @@ impl Xbox360GameRuntime {
             .unwrap_or_else(|| Path::new(""))
             .to_path_buf();
         vm.set_vfs_roots(root, PathBuf::new());
+        vm.enable_gamepads();
+        setup(&mut vm);
         vm.start_game()?;
         Ok(Self { vm })
     }
@@ -208,5 +220,40 @@ mod xbox360_vfs_tests {
         for _ in 0..5 {
             rt.tick_frame(33_333.3).expect("chapter5 tick");
         }
+    }
+
+    #[test]
+    fn deltarune_xbox360_gamepad_controls_work() {
+        let pak_path = Path::new("/home/igor/Завантажене/xenia/xenia-rs/deltarune_xbox360.gmpk");
+        if !pak_path.is_file() {
+            return;
+        }
+        let arc = Arc::new(gmpk::GmpkArchive::open_file(pak_path).expect("open gmpk"));
+        let mut rt = Xbox360GameRuntime::boot_from_gmpk_with_setup(arc, "data.win", |vm| {
+            vm.update_gamepad(0, "Xbox 360 Controller", [0.0; 16], [0.0; 4]);
+        })
+        .expect("boot launcher with gamepad");
+
+        let mut changed = false;
+        for frame in 0..120 {
+            let mut btns = [0.0f64; 16];
+            if frame == 15 || frame == 40 {
+                btns[0] = 1.0; // Xbox 360 A (gp_face1) — ZERO keyboard keys!
+            }
+            rt.vm
+                .update_gamepad(0, "Xbox 360 Controller", btns, [0.0; 4]);
+            rt.tick_frame(33_333.3).expect("gamepad tick");
+            if rt.vm.world.game_generation > 0 {
+                changed = true;
+                break;
+            }
+        }
+        assert!(
+            changed,
+            "DELTARUNE Launcher must transition to Chapter 1 using ONLY Xbox 360 Gamepad A (gp_face1)!"
+        );
+        // Verify gamepad remains connected after game_change!
+        assert!(rt.vm.world.pads.available);
+        assert!(rt.vm.world.pads.connected(0));
     }
 }

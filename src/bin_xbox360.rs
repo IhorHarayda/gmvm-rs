@@ -15,7 +15,8 @@ mod baremetal {
     use core::panic::PanicInfo;
     use gmvm::gmpk::GmpkArchive;
     use gmvm::xbox360_sys::{
-        dbg_print, exit_process, xam_input_get_buttons, xenos_present_rgba, Xbox360Allocator,
+        dbg_print, exit_process, sleep_100ns, xam_input_get_state, xam_input_set_rumble,
+        xenos_present_rgba, Xbox360Allocator,
     };
     use gmvm::Xbox360GameRuntime;
 
@@ -34,6 +35,56 @@ mod baremetal {
 
     #[cfg(not(feature = "embed-pak"))]
     static EMBEDDED_GMPK: &[u8] = b"";
+
+    /// Convert an Xbox 360 `XInputGamepad` into GameMaker's exact 16-button + 4-axis layout:
+    /// buttons[0..16] = [A, B, X, Y, LB, RB, LT, RT, Back, Start, LStick, RStick, DUp, DDown, DLeft, DRight]
+    /// axes[0..4]     = [LeftX, LeftY(+down), RightX, RightY(+down)]
+    fn poll_xbox360_gamepads_vm(vm: &mut gmvm::Vm) {
+        vm.enable_gamepads();
+        for slot in 0..4u32 {
+            if let Some(gp) = xam_input_get_state(slot) {
+                let b = gp.buttons;
+                let btn = |mask: u16| -> f64 { if (b & mask) != 0 { 1.0 } else { 0.0 } };
+                let buttons: [f64; 16] = [
+                    btn(0x1000),                           //  0: gp_face1       (A)
+                    btn(0x2000),                           //  1: gp_face2       (B)
+                    btn(0x4000),                           //  2: gp_face3       (X)
+                    btn(0x8000),                           //  3: gp_face4       (Y)
+                    btn(0x0100),                           //  4: gp_shoulderl   (LB)
+                    btn(0x0200),                           //  5: gp_shoulderr   (RB)
+                    (gp.left_trigger as f64) / 255.0,      //  6: gp_shoulderlb  (LT)
+                    (gp.right_trigger as f64) / 255.0,     //  7: gp_shoulderrb  (RT)
+                    btn(0x0020),                           //  8: gp_select      (Back)
+                    btn(0x0010),                           //  9: gp_start       (Start)
+                    btn(0x0040),                           // 10: gp_stickl      (L3)
+                    btn(0x0080),                           // 11: gp_stickr      (R3)
+                    btn(0x0001),                           // 12: gp_padu        (D-Pad Up)
+                    btn(0x0002),                           // 13: gp_padd        (D-Pad Down)
+                    btn(0x0004),                           // 14: gp_padl        (D-Pad Left)
+                    btn(0x0008),                           // 15: gp_padr        (D-Pad Right)
+                ];
+                // XInput Y-axis is +UP; GameMaker / SDL2 Y-axis is +DOWN -> negate thumb_ly/thumb_ry!
+                let norm = |v: i16| -> f64 { (v as f64 / 32767.0).clamp(-1.0, 1.0) };
+                let axes: [f64; 4] = [
+                    norm(gp.thumb_lx),
+                    -norm(gp.thumb_ly),
+                    norm(gp.thumb_rx),
+                    -norm(gp.thumb_ry),
+                ];
+                vm.update_gamepad(slot as i32, "Xbox 360 Controller", buttons, axes);
+                if let (Some((left, right)), _) = vm.take_gamepad_feedback(slot as i32) {
+                    xam_input_set_rumble(slot, left, right);
+                }
+            } else {
+                vm.remove_gamepad(slot as i32);
+            }
+        }
+    }
+
+    #[inline]
+    fn poll_xbox360_gamepads(rt: &mut Xbox360GameRuntime) {
+        poll_xbox360_gamepads_vm(&mut rt.vm);
+    }
 
     #[unsafe(no_mangle)]
     #[unsafe(link_section = ".text._start")]
@@ -63,7 +114,9 @@ mod baremetal {
             arc.unique_chunk_count()
         ));
 
-        let mut rt = match Xbox360GameRuntime::boot_from_gmpk(arc, "data.win") {
+        let mut rt = match Xbox360GameRuntime::boot_from_gmpk_with_setup(arc, "data.win", |vm| {
+            poll_xbox360_gamepads_vm(vm);
+        }) {
             Ok(r) => r,
             Err(e) => {
                 dbg_print(&format!("GMVM boot_from_gmpk failed: {e}"));
@@ -73,13 +126,10 @@ mod baremetal {
         let (nw, nh) = rt.vm.window_size();
         let fps = rt.target_fps();
         dbg_print(&format!(
-            "[GMVM] Booted 'data.win' on bare-metal PowerPC Big-Endian! native={}x{}, fps={:.1}",
+            "[GMVM] Booted 'data.win' on bare-metal PowerPC Big-Endian! native={}x{}, fps={:.1} (Xbox 360 Gamepad x4 + Rumble ON)",
             nw, nh, fps
         ));
 
-        // Run live interactive Xbox 360 game loop!
-        // Map Xbox 360 gamepad buttons -> GameMaker virtual key codes:
-        // DPad Up/Down/Left/Right -> 38/40/37/39, A -> 90 ('Z'), B -> 88 ('X'), X -> 67 ('C'), Start -> 13 (Enter)
         let max_frames: u32 = option_env!("GMVM_MAX_FRAMES")
             .and_then(|s| {
                 let mut v = 0u32;
@@ -94,17 +144,10 @@ mod baremetal {
 
         let mut frame: u32 = 0;
         loop {
-            let btns = xam_input_get_buttons(0);
-            rt.vm.key(38, (btns & 0x0001) != 0); // DPAD_UP
-            rt.vm.key(40, (btns & 0x0002) != 0); // DPAD_DOWN
-            rt.vm.key(37, (btns & 0x0004) != 0); // DPAD_LEFT
-            rt.vm.key(39, (btns & 0x0008) != 0); // DPAD_RIGHT
-            rt.vm.key(13, (btns & 0x0010) != 0); // START
-            rt.vm.key(90, (btns & 0x1000) != 0); // A -> Z
-            rt.vm.key(88, (btns & 0x2000) != 0); // B -> X
-            rt.vm.key(67, (btns & 0x4000) != 0); // X -> C
+            poll_xbox360_gamepads(&mut rt);
 
-            let dt_us = 1_000_000.0 / rt.target_fps();
+            let target_fps = rt.target_fps().max(1.0);
+            let dt_us = 1_000_000.0 / target_fps;
             if let Err(e) = rt.tick_frame(dt_us) {
                 dbg_print(&format!("GMVM tick error on frame {frame}: {e}"));
                 exit_process(4);
@@ -116,6 +159,11 @@ mod baremetal {
             frame = frame.wrapping_add(1);
             if max_frames > 0 && frame >= max_frames {
                 break;
+            }
+            // Pace smoothly to target_fps (~30 FPS for DELTARUNE) via official KeDelayExecutionThread!
+            if max_frames == 0 {
+                let frame_100ns = (10_000_000.0 / target_fps) as u64;
+                sleep_100ns(frame_100ns.saturating_sub(35_000));
             }
         }
         dbg_print(&format!(

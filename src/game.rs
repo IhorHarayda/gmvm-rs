@@ -5074,6 +5074,8 @@ impl Vm {
             next.world.force_gpu_shaders = self.world.force_gpu_shaders;
         }
         next.world.delta_time_us = self.world.delta_time_us;
+        next.world.pads = std::mem::take(&mut self.world.pads);
+        next.world.pads.requeue_connected();
         next.instruction_limit = self.instruction_limit;
         next.total_instructions = self.total_instructions;
         next.debug_log = std::mem::take(&mut self.debug_log);
@@ -6086,6 +6088,7 @@ impl Vm {
             }
         }
         let t_tick = crate::profile::start();
+        self.process_gamepad_events()?;
         self.process_video()?;
         if !self.should_stop_tick_events() {
             let t = crate::profile::start();
@@ -6167,6 +6170,28 @@ impl Vm {
             self.change_room(next)?;
         }
         self.change_game_if_requested()?;
+        Ok(())
+    }
+
+    fn process_gamepad_events(&mut self) -> Result<()> {
+        while let Some((event_type, slot)) = self.world.pads.take_event() {
+            if self.should_stop_tick_events() {
+                break;
+            }
+            let mut map = crate::ds::DsMap::default();
+            map.set(
+                Value::Text(Arc::from("event_type")),
+                Value::Text(Arc::from(event_type)),
+            );
+            map.set(Value::Text(Arc::from("pad_index")), Value::Int(slot));
+            let map_id = self.data.create(crate::ds::DataStructure::Map(map))?;
+            let prev = self.world.async_load;
+            self.world.async_load = map_id;
+            let res = self.broadcast(7, 75, false);
+            self.world.async_load = prev;
+            self.data.destroy(map_id);
+            res?;
+        }
         Ok(())
     }
 
