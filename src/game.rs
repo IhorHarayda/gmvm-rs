@@ -6759,6 +6759,7 @@ impl Vm {
                 canvas.clear(Color::BLACK, 0.0);
             }
         }
+        self.world.render.current_shader = -1;
         for view in views {
             if self.should_stop_tick_events() {
                 break;
@@ -6798,8 +6799,10 @@ impl Vm {
                     self.call_value(script, Value::Undefined, &cam_ctx, Vec::new(), 0)?;
                 }
             }
+            self.world.render.current_shader = -1;
             self.world.render.reset_targets();
         }
+        self.world.render.current_shader = -1;
         self.world
             .variables
             .insert(Arc::from("view_current"), Value::Int(0));
