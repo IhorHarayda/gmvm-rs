@@ -72,6 +72,21 @@ Running **DELTARUNE Chapter 4** natively in `gmvm-rs` (`wgpu` GPU-accelerated ba
   </tr>
 </table>
 
+Running **DELTARUNE Chapter 5** natively in `gmvm-rs` (`wgpu` GPU-accelerated backend):
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/ch5_garden_dialogue.png" alt="Garden encounter dialogue" width="420" /><br />
+      <sub>The Garden encounter &amp; dialogue box</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/ch5_garden_trees.png" alt="The Garden of Hopes and Dreams" width="420" /><br />
+      <sub>The Garden of Hopes and Dreams (falling petals &amp; purple grass)</sub>
+    </td>
+  </tr>
+</table>
+
 ## Features
 
 - **Desktop Player (`play`)** — SDL2 window with `wgpu` GPU-accelerated rendering (Vulkan / Metal / DX12) and software fallback, Ogg Vorbis / WAV audio, gamepad support, and rebindable hotkeys.
