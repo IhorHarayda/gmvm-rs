@@ -91,8 +91,8 @@ Running **DELTARUNE Chapter 5** natively in `gmvm-rs` (`wgpu` GPU-accelerated ba
       <sub>Battle with Flowery (999/999 HP party member)</sub>
     </td>
     <td align="center">
-      <img src="docs/screenshots/ch5_ralsei_999.png" alt="Ralsei reacting to 999 stats" width="420" /><br />
-      <sub>Ralsei reacting to Flowery's 999 stats</sub>
+      <img src="docs/screenshots/ch5_egg_tree.png" alt="Secret red tree room" width="420" /><br />
+      <sub>Secret red tree room (Man behind the tree)</sub>
     </td>
   </tr>
 </table>
