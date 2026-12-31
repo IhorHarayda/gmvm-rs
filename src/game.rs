@@ -2065,7 +2065,7 @@ impl World {
     #[inline]
     fn instance_sprite(&self, instance: &Instance) -> Option<&crate::graphics::Sprite> {
         let mask = instance.mask_index;
-        self.assets.graphics.sprite(if mask == -1 {
+        self.assets.graphics.sprite(if mask < 0 {
             instance.sprite_index
         } else {
             mask
@@ -8794,7 +8794,7 @@ mod tests {
         assert!(vm.globals.get("gt").unwrap().truth());
         assert!(!vm.globals.get("ge_false").unwrap().truth());
         assert!(vm.globals.get("ge_true").unwrap().truth());
-        assert!(!vm.globals.get("eq").unwrap().truth());
+        assert!(vm.globals.get("eq").unwrap().truth());
     }
 
     #[test]
@@ -11290,5 +11290,29 @@ mod tests {
         vm.reset_budget();
         vm.run_code(0, Context::instance(id), vec![], 0).unwrap();
         assert_eq!(vm.world.instances.get(&id).unwrap().get_alarm(0), 1);
+    }
+
+    #[test]
+    fn mask_index_negative_falls_back_to_sprite_index() {
+        let mut vm = empty_test_vm();
+        vm.world.assets.objects = vec![make_object("obj_bramble", None)];
+        let (event_objects, any_col) = precompute_object_tables(&mut vm.world.assets.objects);
+        vm.world.assets.event_objects = event_objects;
+        vm.world.assets.any_collision_events = any_col;
+        vm.world.ensure_count_tables();
+
+        let canvas = crate::graphics::Canvas::new(16, 16).unwrap();
+        let spr = vm.world.assets.graphics.new_sprite(canvas, [0.0, 0.0]).unwrap();
+        let id = vm.spawn(10.0, 20.0, 0, None, 0).unwrap();
+        let inst = vm.world.instances.get_mut(&id).unwrap();
+        inst.sprite_index = spr;
+        inst.mask_index = -1;
+        let inst_ref = vm.world.instances.get(&id).unwrap();
+        assert_eq!(vm.world.instance_sprite(inst_ref).unwrap().size, [16, 16]);
+        // GameMaker treats mask_index = noone (-4) identically to -1:
+        // fall back to sprite_index (e.g. DELTARUNE Ch5 obj_bramble Alarm_1).
+        vm.world.instances.get_mut(&id).unwrap().mask_index = -4;
+        let inst_ref = vm.world.instances.get(&id).unwrap();
+        assert_eq!(vm.world.instance_sprite(inst_ref).unwrap().size, [16, 16]);
     }
 }

@@ -262,6 +262,16 @@ impl Value {
                     a.integer() == b.integer()
                 }
             }
+            (Self::Text(text), num) | (num, Self::Text(text)) if num.is_number() => {
+                text.trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|parsed| parsed.is_finite())
+                    .is_some_and(|parsed| {
+                        let b = num.real();
+                        parsed == b || (parsed - b).abs() <= epsilon
+                    })
+            }
             _ => false,
         }
     }
@@ -311,5 +321,23 @@ impl fmt::Display for Value {
             },
             Self::Asset(value) => write!(f, "<asset {:08x}>", value),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numeric_string_equality_matches_gml() {
+        let eps = 1e-5;
+        assert!(Value::Bool(true).equal(&Value::Text(Arc::from("1")), eps));
+        assert!(Value::Text(Arc::from("1")).equal(&Value::Bool(true), eps));
+        assert!(Value::Bool(false).equal(&Value::Text(Arc::from("0")), eps));
+        assert!(Value::Int(1).equal(&Value::Text(Arc::from("1")), eps));
+        assert!(Value::Real(2.5).equal(&Value::Text(Arc::from(" 2.5 ")), eps));
+        assert!(!Value::Int(0).equal(&Value::Text(Arc::from("")), eps));
+        assert!(!Value::Int(0).equal(&Value::Text(Arc::from("abc")), eps));
+        assert!(!Value::Bool(true).equal(&Value::Text(Arc::from("0")), eps));
     }
 }
