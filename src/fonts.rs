@@ -377,6 +377,11 @@ impl Graphics {
         };
         let height =
             line_height * lines.len().saturating_sub(1) as f64 + self.font_height(style.font);
+        // Official GameMaker `draw_text_ext*` computes vertical alignment from `lines.len() * sep`
+        // when an explicit `sep >= 0` is given (e.g. `sep == 0` in DELTARUNE Ch5's
+        // `obj_omega_book_word` and `obj_orangeheart_bullet_word` with `fa_middle` at `y = 0`),
+        // which produces `top = 0` for `sep == 0` while keeping `sep < 0` identical to `height`.
+        let align_height = line_height * lines.len() as f64;
         let (sin, cos) = if placement.angle == 0.0 {
             (0.0, 1.0)
         } else {
@@ -389,7 +394,7 @@ impl Graphics {
                 placement.position[1] - x * sin + y * cos,
             ]
         };
-        let top = -height * align(style.vertical);
+        let top = -align_height * align(style.vertical);
         let mut y = top;
         let halign = align(style.horizontal);
         let width = if placement.gradient.is_some() {
@@ -564,5 +569,55 @@ mod tests {
             glyph_table(reader, bytes.len()).unwrap(),
             (vec![0, 0, 0], vec![20])
         );
+    }
+
+    #[test]
+    fn draw_text_ext_zero_sep_valign_middle_starts_at_y() {
+        let graphics = Graphics::default();
+        let style = TextStyle {
+            font: -1,
+            horizontal: 1, // fa_center
+            vertical: 1,   // fa_middle
+            color: Color::WHITE,
+            alpha: 1.0,
+        };
+        // Explicit sep = 0 with fa_middle at y = 0 (matches DELTARUNE Ch5 obj_omega_book_word):
+        // must draw the full 8px fallback glyph inside y = 0..8 without clipping the top half.
+        let mut canvas = Canvas::new(32, 16).unwrap();
+        let placement = SpriteDraw {
+            id: -1,
+            frame: 0.0,
+            position: [16.0, 0.0],
+            scale: [1.0, 1.0],
+            angle: 0.0,
+            blend: Color::WHITE,
+            alpha: 1.0,
+            gradient: None,
+        };
+        graphics
+            .draw_text_shaded(&mut canvas, "A", placement.clone(), style, [0.0, 140.0], None)
+            .unwrap();
+        let rows_with_pixels: Vec<i32> = (0..16)
+            .filter(|&y| (0..32).any(|x| canvas.pixel(x, y)[3] > 0))
+            .collect();
+        assert_eq!(
+            rows_with_pixels,
+            vec![0, 1, 2, 3, 4, 5, 6],
+            "sep=0 with fa_middle must not shift the top half of glyphs above y=0"
+        );
+
+        // Default sep = -1 with fa_middle at y = 8 must still center vertically (y = 4..12).
+        let mut centered = Canvas::new(32, 16).unwrap();
+        let centered_placement = SpriteDraw {
+            position: [16.0, 8.0],
+            ..placement
+        };
+        graphics
+            .draw_text_shaded(&mut centered, "A", centered_placement, style, [-1.0, -1.0], None)
+            .unwrap();
+        let centered_rows: Vec<i32> = (0..16)
+            .filter(|&y| (0..32).any(|x| centered.pixel(x, y)[3] > 0))
+            .collect();
+        assert_eq!(centered_rows, vec![4, 5, 6, 7, 8, 9, 10]);
     }
 }
