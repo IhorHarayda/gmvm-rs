@@ -4410,7 +4410,15 @@ impl Vm {
                     style.alpha = self.world.alpha;
                     if name.ends_with("_ext") {
                         style.scale = [num(3), num(4)];
-                        style.blend = Color(integer(5) as u32);
+                        let raw = integer(5) as u32;
+                        // Match official GameMaker runner quirk where draw_surface_tiled_ext
+                        // swaps the R and B channels of the blend colour (verified on
+                        // DELTARUNE Ch5 obj_leafpetals: 0x327f4c renders as grey-teal
+                        // RGB(50, 70, 76) instead of brownish-yellow RGB(76, 70, 50)).
+                        let swapped = ((raw & 0x0000_00ff) << 16)
+                            | (raw & 0x0000_ff00)
+                            | ((raw & 0x00ff_0000) >> 16);
+                        style.blend = Color(swapped);
                         style.alpha = num(6);
                     }
                     self.world.surface_draw_tiled(surf_id, style)?;

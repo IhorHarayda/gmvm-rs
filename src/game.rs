@@ -11315,4 +11315,47 @@ mod tests {
         let inst_ref = vm.world.instances.get(&id).unwrap();
         assert_eq!(vm.world.instance_sprite(inst_ref).unwrap().size, [16, 16]);
     }
+
+    #[test]
+    fn draw_surface_tiled_ext_matches_gm_rb_channel_order() {
+        let mut vm = empty_test_vm();
+        vm.world.canvas = Some(crate::graphics::Canvas::new(16, 16).unwrap());
+        let ctx = Context::instance(0);
+        let surf = vm
+            .call_builtin("surface_create", &ctx, vec![Value::Int(8), Value::Int(8)], 0)
+            .unwrap()
+            .id();
+        // Fill surface with pink leaf sprite color RGB(255, 141, 255) = BGR 0xff8dff.
+        vm.call_builtin("surface_set_target", &ctx, vec![Value::Int(surf)], 0)
+            .unwrap();
+        vm.call_builtin(
+            "draw_clear_alpha",
+            &ctx,
+            vec![Value::Int(0x00ff_8dff), Value::Real(1.0)],
+            0,
+        )
+        .unwrap();
+        vm.call_builtin("surface_reset_target", &ctx, vec![], 0)
+            .unwrap();
+
+        // Draw tiled with obj_leafpetals image_blend 0x327f4c:
+        // R/B swap yields blend RGB(50, 127, 76) -> pink * blend = RGB(50, 70, 76).
+        vm.call_builtin(
+            "draw_surface_tiled_ext",
+            &ctx,
+            vec![
+                Value::Int(surf),
+                Value::Real(0.0),
+                Value::Real(0.0),
+                Value::Real(1.0),
+                Value::Real(1.0),
+                Value::Int(0x0032_7f4c),
+                Value::Real(1.0),
+            ],
+            0,
+        )
+        .unwrap();
+        let px = vm.world.canvas.as_ref().unwrap().pixel(4, 4);
+        assert_eq!(px, [50, 70, 76, 255]);
+    }
 }
