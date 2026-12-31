@@ -742,9 +742,10 @@ class BinarySetupDialog(QDialog):
 
 
 class GmvmOverlay(QWidget):
-    def __init__(self, game_title: str = "", cli_binary: str = ""):
+    def __init__(self, game_title: str = "", cli_binary: str = "", room_name: str = ""):
         super().__init__()
         self.game_title = game_title
+        self.room_name = room_name
         self.gui_cfg = load_gui_config()
         self.hotkeys = load_hotkeys()
         self.capturing_action: str | None = None
@@ -792,6 +793,16 @@ class GmvmOverlay(QWidget):
         header.addWidget(sub, 1)
         header.addWidget(make_button("✕", self._quit_app, "CloseBtn", tip="Закрити (Esc)"))
         root.addLayout(header)
+        if room_name:
+            room_row = QHBoxLayout()
+            room_row.setContentsMargins(14, 0, 10, 8)
+            room_row.setSpacing(6)
+            room_row.addWidget(make_label("Кімната:", "MutedText"))
+            room_lbl = make_label(room_name, "HeaderSub")
+            room_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            room_lbl.setMinimumWidth(1)
+            room_row.addWidget(room_lbl, 1)
+            root.addLayout(room_row)
         root.addWidget(make_divider())
 
         self.tabs = Switcher(vertical=True)
@@ -1623,12 +1634,13 @@ def main():
     parser = argparse.ArgumentParser(description="gmvm-rs Qt6 Side Overlay & Launcher")
     parser.add_argument("--game", default="", help="Active game title")
     parser.add_argument("--binary", default="", help="Path to compiled gmvm CLI binary")
+    parser.add_argument("--room", default="", help="Current room name")
     args = parser.parse_args()
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(True)
     app.setStyle("Fusion")
-    win = GmvmOverlay(game_title=args.game, cli_binary=args.binary)
+    win = GmvmOverlay(game_title=args.game, cli_binary=args.binary, room_name=args.room)
     win.show()
     win.prompt_binary_if_missing()
     sys.exit(app.exec())

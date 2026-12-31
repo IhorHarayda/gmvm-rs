@@ -906,7 +906,7 @@ impl PlayerSession {
 
     fn handle_key_down(&mut self, vk: i32, vm: &Vm) -> bool {
         if self.hotkeys.toggle_menu_vk() == Some(vk) {
-            self.toggle_overlay(vm.window_caption());
+            self.toggle_overlay(vm.window_caption(), vm.room_name());
             return true;
         }
         if self.hotkeys.pause_vk() == Some(vk) {
@@ -963,7 +963,7 @@ impl PlayerSession {
         false
     }
 
-    fn toggle_overlay(&mut self, game_title: &str) {
+    fn toggle_overlay(&mut self, game_title: &str, room_name: &str) {
         if self.no_overlay {
             return;
         }
@@ -991,6 +991,9 @@ impl PlayerSession {
         for py in py_candidates {
             let mut cmd = std::process::Command::new(py);
             cmd.arg(&script).arg("--game").arg(game_title);
+            if !room_name.is_empty() {
+                cmd.arg("--room").arg(room_name);
+            }
             if let Some(exe) = &exe_opt {
                 cmd.arg("--binary").arg(exe);
             }
