@@ -1228,7 +1228,7 @@ impl Vm {
             }
             "instance_create_layer" => {
                 let layer = self.world.layers.iter().find(|layer| {
-                    layer.id == integer(2) || matches!(get(2), Text(name) if name == layer.name)
+                    layer.id == integer(2) || matches!(get(2), Text(name) if name.eq_ignore_ascii_case(&layer.name))
                 });
                 let layer = layer
                     .map(|layer| (layer.id, layer.depth))
@@ -2554,7 +2554,7 @@ impl Vm {
             | "layer_get_all_elements" => {
                 let selector = get(0);
                 let layer = self.world.layers.iter_mut().find(|layer| match &selector {
-                    Text(name) => name == &layer.name,
+                    Text(name) => name.eq_ignore_ascii_case(&layer.name),
                     other => {
                         let target = other.id();
                         target == layer.id
@@ -2944,7 +2944,7 @@ impl Vm {
                 let mut target_ids: Vec<i32> = Vec::new();
                 for layer in &self.world.layers {
                     let matches = match &selector {
-                        Text(name) => name == &layer.name,
+                        Text(name) => name.eq_ignore_ascii_case(&layer.name),
                         other => other.id() == layer.id,
                     };
                     if matches {
@@ -2983,7 +2983,7 @@ impl Vm {
                 let mut target_ids: Vec<i32> = Vec::new();
                 for layer in &mut self.world.layers {
                     let matches = match &selector {
-                        Text(name) => name == &layer.name,
+                        Text(name) => name.eq_ignore_ascii_case(&layer.name),
                         other => other.id() == layer.id,
                     };
                     if matches {
@@ -3012,7 +3012,7 @@ impl Vm {
                 let selector = get(0);
                 let inst_id = integer(1);
                 if let Some(layer) = self.world.layers.iter_mut().find(|layer| match &selector {
-                    Text(name) => name == &layer.name,
+                    Text(name) => name.eq_ignore_ascii_case(&layer.name),
                     other => other.id() == layer.id,
                 }) {
                     let layer_id = layer.id;
@@ -3052,7 +3052,7 @@ impl Vm {
                     .layers
                     .iter()
                     .find(|layer| match &selector {
-                        Text(name) => name == &layer.name,
+                        Text(name) => name.eq_ignore_ascii_case(&layer.name),
                         other => other.id() == layer.id,
                     })
                     .is_some_and(|layer| {
@@ -3064,7 +3064,7 @@ impl Vm {
                 let elem = integer(0);
                 let dst_selector = get(1);
                 if let Some(dst_idx) = self.world.layers.iter().position(|layer| match &dst_selector {
-                    Text(name) => name == &layer.name,
+                    Text(name) => name.eq_ignore_ascii_case(&layer.name),
                     other => other.id() == layer.id,
                 }) {
                     let dst_layer_id = self.world.layers[dst_idx].id;
@@ -3175,7 +3175,7 @@ impl Vm {
             "layer_shader" => {
                 let selector = get(0);
                 if let Some(layer) = self.world.layers.iter_mut().find(|layer| match &selector {
-                    Text(name) => name == &layer.name,
+                    Text(name) => name.eq_ignore_ascii_case(&layer.name),
                     other => other.id() == layer.id,
                 }) {
                     layer.shader = integer(1);
@@ -3189,7 +3189,7 @@ impl Vm {
                     .layers
                     .iter()
                     .find(|layer| match &selector {
-                        Text(name) => name == &layer.name,
+                        Text(name) => name.eq_ignore_ascii_case(&layer.name),
                         other => other.id() == layer.id,
                     })
                     .map(|layer| layer.shader)
@@ -3206,7 +3206,7 @@ impl Vm {
                     Some(script_val)
                 };
                 if let Some(layer) = self.world.layers.iter_mut().find(|layer| match &selector {
-                    Text(name) => name == &layer.name,
+                    Text(name) => name.eq_ignore_ascii_case(&layer.name),
                     other => other.id() == layer.id,
                 }) {
                     if name == "layer_script_begin" {
@@ -3223,7 +3223,7 @@ impl Vm {
                     .layers
                     .iter()
                     .find(|layer| match &selector {
-                        Text(name) => name == &layer.name,
+                        Text(name) => name.eq_ignore_ascii_case(&layer.name),
                         other => other.id() == layer.id,
                     })
                     .and_then(|layer| {
@@ -3241,7 +3241,7 @@ impl Vm {
                 let selector = get(0);
                 let elem_id = self.world.alloc_element_id();
                 if let Some(layer) = self.world.layers.iter_mut().find(|layer| match &selector {
-                    Text(name) => name == &layer.name,
+                    Text(name) => name.eq_ignore_ascii_case(&layer.name),
                     other => other.id() == layer.id,
                 }) {
                     let sprite_elem = LayerSprite {
@@ -3270,7 +3270,7 @@ impl Vm {
                     .layers
                     .iter()
                     .find(|layer| match &selector {
-                        Text(name) => name == &layer.name,
+                        Text(name) => name.eq_ignore_ascii_case(&layer.name),
                         other => other.id() == layer.id,
                     })
                     .and_then(|layer| {
@@ -3303,7 +3303,7 @@ impl Vm {
                     .layers
                     .iter()
                     .find(|layer| match &selector {
-                        Text(name) => name == &layer.name,
+                        Text(name) => name.eq_ignore_ascii_case(&layer.name),
                         other => other.id() == layer.id,
                     })
                     .is_some_and(|layer| layer.find_sprite(elem).is_some());
@@ -3398,7 +3398,7 @@ impl Vm {
                 let selector = get(0);
                 let elem_id = self.world.alloc_element_id();
                 if let Some(layer) = self.world.layers.iter_mut().find(|layer| match &selector {
-                    Text(name) => name == &layer.name,
+                    Text(name) => name.eq_ignore_ascii_case(&layer.name),
                     other => other.id() == layer.id,
                 }) {
                     layer.data = LayerData::Background(Backdrop {
@@ -3436,7 +3436,7 @@ impl Vm {
                     .layers
                     .iter()
                     .find(|layer| match &selector {
-                        Text(name) => name == &layer.name,
+                        Text(name) => name.eq_ignore_ascii_case(&layer.name),
                         other => other.id() == layer.id,
                     })
                     .is_some_and(|layer| {
@@ -3539,7 +3539,7 @@ impl Vm {
                     .layers
                     .iter()
                     .find(|layer| match &selector {
-                        Text(name) => name == &layer.name,
+                        Text(name) => name.eq_ignore_ascii_case(&layer.name),
                         other => other.id() == layer.id,
                     })
                     .is_some_and(|layer| layer.find_tile(elem).is_some());
@@ -3641,7 +3641,7 @@ impl Vm {
                     return Err(Error::new("tilemap dimensions exceed runtime limits"));
                 }
                 if let Some(layer) = self.world.layers.iter_mut().find(|layer| match &selector {
-                    Text(name) => name == &layer.name,
+                    Text(name) => name.eq_ignore_ascii_case(&layer.name),
                     other => other.id() == layer.id,
                 }) {
                     layer.data = LayerData::TileMap(TileMap {
@@ -3675,7 +3675,7 @@ impl Vm {
                     .layers
                     .iter()
                     .find(|layer| match &selector {
-                        Text(name) => name == &layer.name,
+                        Text(name) => name.eq_ignore_ascii_case(&layer.name),
                         other => other.id() == layer.id,
                     })
                     .is_some_and(|layer| {
@@ -7461,7 +7461,7 @@ impl Vm {
                     .layers
                     .iter()
                     .find(|layer| match &selector {
-                        Text(lname) => lname == &layer.name,
+                        Text(lname) => lname.eq_ignore_ascii_case(&layer.name),
                         other => other.id() == layer.id,
                     })
                     .map(|layer| {
