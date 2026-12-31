@@ -7698,6 +7698,53 @@ fn resolve_path_ci(base: &Path, relative: &str) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn undefined_and_bool_selectors_do_not_match_object_zero() {
+        let mut vm = empty_test_vm();
+        vm.world.assets.objects = vec![make_object("obj_zero", None)];
+        let (event_objects, any_col) = precompute_object_tables(&mut vm.world.assets.objects);
+        vm.world.assets.event_objects = event_objects;
+        vm.world.assets.any_collision_events = any_col;
+        vm.world.ensure_count_tables();
+
+        let id0 = vm.spawn(10.0, 20.0, 0, None, 0).unwrap();
+        let ctx = Context::default();
+
+        assert_eq!(vm.select(&Value::Int(0), &ctx).len(), 1);
+        assert!(vm.select(&Value::Undefined, &ctx).is_empty());
+        assert!(vm.select(&Value::Bool(false), &ctx).is_empty());
+        assert!(vm.resolve_receiver(&Value::Undefined, &ctx).is_err());
+        assert!(vm.resolve_receiver(&Value::Bool(false), &ctx).is_err());
+
+        assert!(
+            !vm.call_builtin("instance_exists", &ctx, vec![Value::Undefined], 0)
+                .unwrap()
+                .truth()
+        );
+        assert!(
+            !vm.call_builtin("instance_exists", &ctx, vec![Value::Bool(false)], 0)
+                .unwrap()
+                .truth()
+        );
+        assert!(
+            vm.call_builtin("instance_exists", &ctx, vec![Value::Int(0)], 0)
+                .unwrap()
+                .truth()
+        );
+        assert_eq!(
+            vm.call_builtin("instance_number", &ctx, vec![Value::Undefined], 0)
+                .unwrap()
+                .id(),
+            0
+        );
+        vm.call_builtin("instance_destroy", &ctx, vec![Value::Undefined], 0)
+            .unwrap();
+        vm.call_builtin("instance_destroy", &ctx, vec![Value::Bool(false)], 0)
+            .unwrap();
+        assert!(vm.world.instances.contains_key(&id0));
+        assert!(!vm.world.pending_destroy.contains(&id0));
+    }
+
     use super::*;
     use crate::room_layers::LayerSprite;
 

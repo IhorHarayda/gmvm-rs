@@ -81,6 +81,7 @@ impl Vm {
         let get = |index: usize| args.get(index).cloned().unwrap_or_default();
         let num = |index: usize| args.get(index).map(Value::real).unwrap_or_default();
         let integer = |index: usize| args.get(index).map(Value::id).unwrap_or_default();
+        let selector_arg = |index: usize| args.get(index).and_then(Value::selector_id).unwrap_or(-4);
         let yes = |index: usize| args.get(index).is_some_and(Value::truth);
         let text = |index: usize| get(index).to_string();
         let id = match context.this {
@@ -1193,15 +1194,15 @@ impl Vm {
                     _ => Int(i32::from(sprite.speed.is_some_and(|value| value.1))),
                 }
             }
-            "instance_exists" => Bool(if integer(0) == -1 {
+            "instance_exists" => Bool(if selector_arg(0) == -1 {
                 id.is_some()
             } else {
-                self.world.has_any_for_selector(integer(0))
+                self.world.has_any_for_selector(selector_arg(0))
             }),
-            "instance_number" => Int(self.world.count_for_selector(integer(0)) as i32),
+            "instance_number" => Int(self.world.count_for_selector(selector_arg(0)) as i32),
             "instance_find" => Int(self
                 .world
-                .select(integer(0))
+                .select(selector_arg(0))
                 .get(integer(1) as usize)
                 .copied()
                 .unwrap_or(-4)),
@@ -1250,7 +1251,7 @@ impl Vm {
                 let targets = if args.is_empty() {
                     id.into_iter().collect()
                 } else {
-                    self.world.select(integer(0))
+                    self.world.select(selector_arg(0))
                 };
                 for id in targets {
                     self.destroy_instance(id, args.len() < 2 || yes(1), depth)?;
@@ -1486,7 +1487,7 @@ impl Vm {
                 Undefined
             }
             "place_meeting" | "instance_place" | "place_free" | "place_empty" => {
-                let selector = if args.len() > 2 { integer(2) } else { -3 };
+                let selector = if args.len() > 2 { selector_arg(2) } else { -3 };
                 let hit = id.and_then(|id| {
                     self.world.instance_collision(
                         id,
@@ -1513,21 +1514,21 @@ impl Vm {
                             num(0).max(num(2)) + 1.0,
                             num(1).max(num(3)) + 1.0,
                         ]),
-                        integer(4),
+                        selector_arg(4),
                         yes(5),
                         if yes(6) { id } else { None },
                     )
                 } else if name == "collision_point" {
                     (
                         CollisionShape::Point([num(0), num(1)]),
-                        integer(2),
+                        selector_arg(2),
                         yes(3),
                         if yes(4) { id } else { None },
                     )
                 } else {
                     (
                         CollisionShape::Point([num(0), num(1)]),
-                        integer(2),
+                        selector_arg(2),
                         true,
                         None,
                     )
@@ -5199,7 +5200,7 @@ impl Vm {
                 let (shape, selector, prec_arg, exclude_arg) = match name {
                     "collision_circle" => (
                         CollisionShape::Circle([num(0), num(1)], num(2).abs()),
-                        integer(3),
+                        selector_arg(3),
                         4,
                         5,
                     ),
@@ -5210,13 +5211,13 @@ impl Vm {
                             num(0).max(num(2)) + 1.0,
                             num(1).max(num(3)) + 1.0,
                         ]),
-                        integer(4),
+                        selector_arg(4),
                         5,
                         6,
                     ),
                     _ => (
                         CollisionShape::Line([num(0), num(1)], [num(2), num(3)]),
-                        integer(4),
+                        selector_arg(4),
                         5,
                         6,
                     ),
@@ -5229,7 +5230,7 @@ impl Vm {
                     .unwrap_or(-4))
             }
             "instance_nearest" | "instance_furthest" => {
-                let (px, py, selector) = (num(0), num(1), integer(2));
+                let (px, py, selector) = (num(0), num(1), selector_arg(2));
                 let furthest = name == "instance_furthest";
                 let mut best: Option<(i32, f64)> = None;
                 for candidate in self.world.select(selector) {
@@ -7428,7 +7429,7 @@ impl Vm {
                 Undefined
             }
             "instance_deactivate_object" => {
-                let selector = integer(0);
+                let selector = selector_arg(0);
                 for inst_id in self.world.select(selector) {
                     self.world.deactivate_instance(inst_id);
                 }
@@ -7502,7 +7503,7 @@ impl Vm {
                 Undefined
             }
             "instance_activate_object" => {
-                let selector = integer(0);
+                let selector = selector_arg(0);
                 let to_activate: Vec<i32> = self
                     .world
                     .deactivated
@@ -7582,7 +7583,7 @@ impl Vm {
                             .instance_bounds(i, [i.x, i.y])
                             .unwrap_or([i.x, i.y, i.x, i.y])
                     }) {
-                        for other_id in self.world.select(integer(0)) {
+                        for other_id in self.world.select(selector_arg(0)) {
                             if other_id == my_id {
                                 continue;
                             }
@@ -7609,7 +7610,7 @@ impl Vm {
             | "instance_position_list" => {
                 let (mut hits, center, list_arg, ordered_arg) = match name {
                     "instance_place_list" => {
-                        let selector = integer(2);
+                        let selector = selector_arg(2);
                         let hits = id
                             .map(|i| {
                                 self.world
@@ -7619,7 +7620,7 @@ impl Vm {
                         (hits, [num(0), num(1)], 3, 4)
                     }
                     "instance_position_list" => {
-                        let selector = integer(2);
+                        let selector = selector_arg(2);
                         let hits = self.world.collision_shape_list(
                             CollisionShape::Point([num(0), num(1)]),
                             selector,
@@ -7641,7 +7642,7 @@ impl Vm {
                                     (
                                         CollisionShape::Rect([l, t, r, b]),
                                         [(l + r) * 0.5, (t + b) * 0.5],
-                                        integer(4),
+                                        selector_arg(4),
                                         5,
                                         6,
                                         7,
@@ -7658,7 +7659,7 @@ impl Vm {
                                     (
                                         CollisionShape::Ellipse([l, t, r, b]),
                                         [(l + r) * 0.5, (t + b) * 0.5],
-                                        integer(4),
+                                        selector_arg(4),
                                         5,
                                         6,
                                         7,
@@ -7668,7 +7669,7 @@ impl Vm {
                                 "collision_line_list" => (
                                     CollisionShape::Line([num(0), num(1)], [num(2), num(3)]),
                                     [num(0), num(1)],
-                                    integer(4),
+                                    selector_arg(4),
                                     5,
                                     6,
                                     7,
@@ -7677,7 +7678,7 @@ impl Vm {
                                 "collision_circle_list" => (
                                     CollisionShape::Circle([num(0), num(1)], num(2).abs()),
                                     [num(0), num(1)],
-                                    integer(3),
+                                    selector_arg(3),
                                     4,
                                     5,
                                     6,
@@ -7686,7 +7687,7 @@ impl Vm {
                                 _ => (
                                     CollisionShape::Point([num(0), num(1)]),
                                     [num(0), num(1)],
-                                    integer(2),
+                                    selector_arg(2),
                                     3,
                                     4,
                                     5,

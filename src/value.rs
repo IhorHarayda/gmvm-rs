@@ -201,6 +201,17 @@ impl Value {
     }
 
     #[inline]
+    pub fn selector_id(&self) -> Option<i32> {
+        match self {
+            Self::Int(value) => Some(*value),
+            Self::Long(value) => Some(*value as i32),
+            Self::Real(value) => Some(*value as i32),
+            Self::Asset(value) => Some((*value & 0x00ff_ffff) as i32),
+            _ => None,
+        }
+    }
+
+    #[inline]
     pub fn truth(&self) -> bool {
         match self {
             Self::Bool(v) => *v,
@@ -339,5 +350,18 @@ mod tests {
         assert!(!Value::Int(0).equal(&Value::Text(Arc::from("")), eps));
         assert!(!Value::Int(0).equal(&Value::Text(Arc::from("abc")), eps));
         assert!(!Value::Bool(true).equal(&Value::Text(Arc::from("0")), eps));
+    }
+
+    #[test]
+    fn selector_id_rejects_undefined_and_non_numeric_sentinels() {
+        assert_eq!(Value::Int(0).selector_id(), Some(0));
+        assert_eq!(Value::Int(100_005).selector_id(), Some(100_005));
+        assert_eq!(Value::Real(0.0).selector_id(), Some(0));
+        assert_eq!(Value::Long(42).selector_id(), Some(42));
+        assert_eq!(Value::Asset(0x0100_0007).selector_id(), Some(7));
+        assert_eq!(Value::Undefined.selector_id(), None);
+        assert_eq!(Value::Bool(false).selector_id(), None);
+        assert_eq!(Value::Bool(true).selector_id(), None);
+        assert_eq!(Value::Text(Arc::from("0")).selector_id(), None);
     }
 }

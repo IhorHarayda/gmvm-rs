@@ -905,23 +905,26 @@ impl Vm {
         if let Value::Struct(map) = selector {
             return vec![Receiver::Struct(map.clone())];
         }
-        match selector.id() {
-            -1 => vec![context.this.clone()],
-            -2 => vec![context.other.clone()],
-            -5 => vec![Receiver::Global],
-            id => self
+        match selector.selector_id() {
+            Some(-1) => vec![context.this.clone()],
+            Some(-2) => vec![context.other.clone()],
+            Some(-5) => vec![Receiver::Global],
+            Some(id) => self
                 .world
                 .select(id)
                 .into_iter()
                 .rev()
                 .map(Receiver::Instance)
                 .collect(),
+            None => Vec::new(),
         }
     }
 
     #[inline]
     fn is_object_selector(value: &Value) -> bool {
-        !matches!(value, Value::Struct(_)) && (0..INSTANCE_BASE).contains(&value.id())
+        value
+            .selector_id()
+            .is_some_and(|id| (0..INSTANCE_BASE).contains(&id))
     }
 
     #[inline]
@@ -929,19 +932,20 @@ impl Vm {
         if let Value::Struct(map) = value {
             return Ok(Receiver::Struct(map.clone()));
         }
-        match value.id() {
-            -1 | -6 => Ok(context.this.clone()),
-            -2 => Ok(context.other.clone()),
-            -5 => Ok(Receiver::Global),
-            id if id >= INSTANCE_BASE && self.world.instances.contains_key(&id) => {
+        match value.selector_id() {
+            Some(-1 | -6) => Ok(context.this.clone()),
+            Some(-2) => Ok(context.other.clone()),
+            Some(-5) => Ok(Receiver::Global),
+            Some(id) if id >= INSTANCE_BASE && self.world.instances.contains_key(&id) => {
                 Ok(Receiver::Instance(id))
             }
-            id if id >= 0 => self
+            Some(id) if id >= 0 => self
                 .world
                 .first(id)
                 .map(Receiver::Instance)
                 .ok_or_else(|| Error::new(format!("no instance for selector {id}"))),
-            id => Err(Error::new(format!("invalid instance selector {id}"))),
+            Some(id) => Err(Error::new(format!("invalid instance selector {id}"))),
+            None => Err(Error::new("invalid instance selector")),
         }
     }
 
@@ -1766,4 +1770,5 @@ fn compare(kind: u8, a: &Value, b: &Value, epsilon: f64) -> Result<bool> {
         _ => return Err(Error::new(format!("invalid comparison type {kind}"))),
     })
 }
+
 
