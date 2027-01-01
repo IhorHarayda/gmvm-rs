@@ -77,8 +77,8 @@ Running **DELTARUNE Chapter 5** natively in `gmvm-rs` (`wgpu` GPU-accelerated ba
 <table>
   <tr>
     <td align="center">
-      <img src="docs/screenshots/ch5_garden_dialogue.png" alt="Garden encounter dialogue" width="420" /><br />
-      <sub>The Garden encounter &amp; dialogue box</sub>
+      <img src="docs/screenshots/ch5_finale_clash.png" alt="Chapter 5 sunset clash" width="420" /><br />
+      <sub>Chapter 5 finale clash (sunset horizon &amp; afterimages)</sub>
     </td>
     <td align="center">
       <img src="docs/screenshots/ch5_garden_trees.png" alt="The Garden of Hopes and Dreams" width="420" /><br />
@@ -87,8 +87,8 @@ Running **DELTARUNE Chapter 5** natively in `gmvm-rs` (`wgpu` GPU-accelerated ba
   </tr>
   <tr>
     <td align="center">
-      <img src="docs/screenshots/ch5_flowery_battle.png" alt="Flowery battle party member" width="420" /><br />
-      <sub>Battle with Flowery (999/999 HP party member)</sub>
+      <img src="docs/screenshots/ch5_finale_sunset.png" alt="Chapter 5 sunset finale cutscene" width="420" /><br />
+      <sub>Chapter 5 finale cutscene (sunset parallax &amp; dialogue)</sub>
     </td>
     <td align="center">
       <img src="docs/screenshots/ch5_egg_tree.png" alt="Secret red tree room" width="420" /><br />
