@@ -16,8 +16,8 @@ The primary target is **DELTARUNE**, with broader support for GMS2 bytecode revi
 
 | Target | Status | Notes |
 | --- | --- | --- |
-| **DELTARUNE Chapter 1–4** | Playable end-to-end | Verified through main & secret routes |
-| **DELTARUNE Chapter 5** | Playable (live playtesting) | Actively tested; visual & runtime fixes landing regularly |
+| **DELTARUNE Chapter 1–5** | Playable end-to-end | Verified through main & secret routes |
+| **DELTARUNE Chapter 6** | Waiting release | Ready to test on day one |
 | **Other GMS2 games (BC 13–17)** | Experimental | Native YYC exports are not supported |
 
 ## Screenshots
