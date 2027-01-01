@@ -299,7 +299,7 @@ fn run() -> Result<()> {
         return Ok(());
     }
     if raw_first == "--version" {
-        println!("gmvm {}", env!("CARGO_PKG_VERSION"));
+        println!("gmvm {} (stable release)", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
 

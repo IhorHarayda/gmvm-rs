@@ -1,6 +1,7 @@
 # gmvm-rs
 
 <p>
+  <img src="https://img.shields.io/badge/version-27.1.1%20(stable%20release)-brightgreen" alt="Version 27.1.1 (stable release)" />
   <img src="https://img.shields.io/badge/Rust-1.87%2B-orange?logo=rust" alt="Rust 1.87+" />
   <img src="https://img.shields.io/badge/edition-2024-blue" alt="Edition 2024" />
   <img src="https://img.shields.io/badge/targets-Linux%20%7C%20WASM%20%7C%20Termux-lightgrey" alt="Targets" />

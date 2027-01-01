@@ -283,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "gmvm"
-version = "26.12.21"
+version = "27.1.1"
 dependencies = [
  "bytemuck",
  "bzip2",

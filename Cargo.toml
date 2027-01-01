@@ -1,6 +1,6 @@
 [package]
 name = "gmvm"
-version = "26.12.21"
+version = "27.1.1"
 edition = "2024"
 rust-version = "1.87"
 description = "A Rust runtime for GameMaker VM game archives"

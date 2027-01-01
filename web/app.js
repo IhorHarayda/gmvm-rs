@@ -1,4 +1,4 @@
-import init, * as gmvmPkg from "./pkg/gmvm.js?v=26.12.21";
+import init, * as gmvmPkg from "./pkg/gmvm.js?v=27.1.1";
 const { WebVm, vfs_clear, vfs_write, vfs_read } = gmvmPkg;
 const vfs_drain_save_events = () => (typeof gmvmPkg.vfs_drain_save_events === "function" ? gmvmPkg.vfs_drain_save_events() : "[]");
 
@@ -797,7 +797,7 @@ async function startVmUi(label) {
   const cap = vm.caption();
   lastCaption = cap || label;
   titleEl.textContent = lastCaption;
-  document.title = cap ? `${cap} — gmvm-rs` : "gmvm-rs 26.12.21 Web Player";
+  document.title = cap ? `${cap} — gmvm-rs` : "gmvm-rs 27.1.1 (stable release) Web Player";
   applyGameIcon();
 
   const logs = vm.drain_logs();

@@ -1528,7 +1528,7 @@ class GmvmOverlay(QWidget):
             fallback.setAlignment(Qt.AlignmentFlag.AlignCenter)
             layout.addWidget(fallback)
 
-        ver = make_label(f"v26.12.21 · {QT_BINDING}", "MutedText")
+        ver = make_label(f"v27.1.1 (stable release) · {QT_BINDING}", "MutedText")
         ver.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(ver)
         layout.addWidget(make_divider())
