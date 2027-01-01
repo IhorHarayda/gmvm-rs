@@ -168,3 +168,6 @@ cargo run --example make_demo -- demo.win # Generate a small test archive (no ga
 ## Disclaimer
 
 `gmvm-rs` is an independent, clean-room implementation and is not affiliated with or endorsed by YoYo Games, Opera, or Toby Fox. All trademarks and game assets belong to their respective owners.
+
+
+The decompiler's AST design was informed by Underanalyzer (UnderminersTeam).
