@@ -733,7 +733,13 @@ impl Vm {
             Compare => {
                 let right = self.pop_slot(base, a)?;
                 let left = self.pop_slot(base, b)?;
-                let value = compare(instruction.comparison, &left, &right, self.epsilon)?;
+                let value = if matches!(instruction.comparison, 3 | 4)
+                    && self.is_destroyed_instance_vs_noone(&left, &right)
+                {
+                    instruction.comparison == 3
+                } else {
+                    compare(instruction.comparison, &left, &right, self.epsilon)?
+                };
                 self.push_slot(Value::Bool(value), Type::Bool);
             }
             Neg | Not => {
@@ -762,6 +768,18 @@ impl Vm {
             }
         }
         Ok(None)
+    }
+
+    #[inline(always)]
+    pub(crate) fn is_destroyed_instance_vs_noone(&self, left: &Value, right: &Value) -> bool {
+        let candidate = if is_noone_value(right) {
+            instance_id_candidate(left)
+        } else if is_noone_value(left) {
+            instance_id_candidate(right)
+        } else {
+            None
+        };
+        candidate.is_some_and(|id| self.world.is_destroyed_instance(id))
     }
 
     #[inline]
@@ -1735,6 +1753,33 @@ fn binary(op: Opcode, left: &Value, right: &Value, ty: Type) -> Result<Value> {
         Mod => a % b,
         _ => return Err(Error::new(format!("unsupported numeric operator {op:?}"))),
     }))
+}
+
+#[inline(always)]
+fn is_noone_value(value: &Value) -> bool {
+    match value {
+        Value::Int(-4) | Value::Long(-4) => true,
+        Value::Real(v) => *v == -4.0,
+        _ => false,
+    }
+}
+
+#[inline(always)]
+fn instance_id_candidate(value: &Value) -> Option<i32> {
+    match value {
+        Value::Int(id) if *id >= INSTANCE_BASE => Some(*id),
+        Value::Long(id) if *id >= i64::from(INSTANCE_BASE) && *id <= i64::from(i32::MAX) => {
+            Some(*id as i32)
+        }
+        Value::Real(v)
+            if *v >= f64::from(INSTANCE_BASE)
+                && *v <= f64::from(i32::MAX)
+                && v.fract() == 0.0 =>
+        {
+            Some(*v as i32)
+        }
+        _ => None,
+    }
 }
 
 #[inline]

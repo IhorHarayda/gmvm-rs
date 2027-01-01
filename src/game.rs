@@ -1146,6 +1146,7 @@ pub(crate) struct World {
     pub async_load: i32,
     destroying: FxHashSet<i32>,
     pub pending_destroy: FxHashSet<i32>,
+    pub destroyed_instances: FxHashSet<i32>,
     pub deactivated: FxHashSet<i32>,
     pub method_bound_instances: FxHashSet<i32>,
     pub detached_instances: FxHashMap<i32, crate::value::Struct>,
@@ -1214,6 +1215,7 @@ impl Default for World {
             async_load: -1,
             destroying: FxHashSet::default(),
             pending_destroy: FxHashSet::default(),
+            destroyed_instances: FxHashSet::default(),
             deactivated: FxHashSet::default(),
             method_bound_instances: FxHashSet::default(),
             detached_instances: FxHashMap::default(),
@@ -1359,6 +1361,12 @@ impl World {
         }
     }
 
+    #[inline]
+    pub fn is_destroyed_instance(&self, id: i32) -> bool {
+        self.pending_destroy.contains(&id)
+            || (self.destroyed_instances.contains(&id) && !self.instances.contains_key(&id))
+    }
+
     pub fn remove_destroyed(&mut self) {
         if self.pending_destroy.is_empty() {
             return;
@@ -1366,6 +1374,7 @@ impl World {
         for id in self.pending_destroy.drain() {
             self.deactivated.remove(&id);
             if let Some(inst) = self.instances.remove(&id) {
+                self.destroyed_instances.insert(id);
                 if let Ok(obj_usize) = usize::try_from(inst.object) {
                     if let Some(bucket) = self.object_instances.get_mut(obj_usize) {
                         if let Some(pos) = bucket.iter().position(|&x| x == id) {
@@ -5594,6 +5603,7 @@ impl Vm {
                     continue;
                 }
                 let obj = inst.object;
+                self.world.destroyed_instances.remove(&id);
                 self.world.instances.insert(id, inst);
                 self.world.order.push(id);
                 self.world.push_object_instance(obj, id);
@@ -5778,6 +5788,7 @@ impl Vm {
             vars: FxHashMap::default(),
         };
         inst.depth_order = self.world.alloc_depth_order();
+        self.world.destroyed_instances.remove(&placement.id);
         self.world.instances.insert(placement.id, inst);
         self.world.order.push(placement.id);
         self.world.push_object_instance(placement.obj, placement.id);
@@ -5852,6 +5863,7 @@ impl Vm {
         let new_id = self.world.next_id;
         let obj = copied.object;
         let layer_id = copied.layer;
+        self.world.destroyed_instances.remove(&new_id);
         self.world.instances.insert(new_id, copied);
         self.world.order.push(new_id);
         self.world.push_object_instance(obj, new_id);
@@ -11404,5 +11416,155 @@ mod tests {
         .unwrap();
         let px = vm.world.canvas.as_ref().unwrap().pixel(4, 4);
         assert_eq!(px, [50, 70, 76, 255]);
+    }
+
+    #[test]
+    fn destroyed_instance_compares_equal_to_noone_and_exits_with_loop() {
+        use crate::bytecode::{Instruction, Opcode, Type};
+        use crate::program::{ArgKind, Body, CallTarget, Code, Symbol};
+
+        let mut vm = empty_test_vm();
+        vm.world.assets.objects = vec![
+            make_object("obj_ufohat", None),
+            make_object("obj_bullet", None),
+        ];
+        let (event_objects, any_col) = precompute_object_tables(&mut vm.world.assets.objects);
+        vm.world.assets.event_objects = event_objects;
+        vm.world.assets.any_collision_events = any_col;
+        vm.world.ensure_count_tables();
+
+        let owner = vm.spawn(0.0, 0.0, 0, None, 0).unwrap();
+        let bullet0 = vm.spawn(10.0, 10.0, 1, None, 0).unwrap();
+        let bullet1 = vm.spawn(20.0, 20.0, 1, None, 0).unwrap();
+
+        vm.world
+            .instances
+            .get_mut(&bullet0)
+            .unwrap()
+            .vars
+            .insert(Arc::from("previous_bullet"), Value::Int(-4));
+        vm.world
+            .instances
+            .get_mut(&bullet1)
+            .unwrap()
+            .vars
+            .insert(Arc::from("previous_bullet"), Value::Int(bullet0));
+        vm.world
+            .instances
+            .get_mut(&owner)
+            .unwrap()
+            .vars
+            .insert(Arc::from("last_bullet"), Value::Int(bullet1));
+        vm.world
+            .instances
+            .get_mut(&owner)
+            .unwrap()
+            .vars
+            .insert(Arc::from("visited"), Value::Int(0));
+
+        // Live instance does not compare equal to noone (-4).
+        assert!(!vm.is_destroyed_instance_vs_noone(&Value::Int(bullet0), &Value::Int(-4)));
+        // Arbitrary never-created integer >= INSTANCE_BASE does not compare equal to noone.
+        assert!(!vm.is_destroyed_instance_vs_noone(&Value::Int(bullet1 + 999), &Value::Int(-4)));
+
+        // Destroy bullet0 while bullet1 still points to it (exact DELTARUNE Ch5 ufohat_Draw_0 scenario).
+        vm.destroy_instance(bullet0, false, 0).unwrap();
+        assert!(vm.world.is_destroyed_instance(bullet0));
+        assert!(vm.is_destroyed_instance_vs_noone(&Value::Int(bullet0), &Value::Int(-4)));
+        assert!(vm.is_destroyed_instance_vs_noone(&Value::Int(-4), &Value::Int(bullet0)));
+
+        let sym = |name: &str, scope: i32| Symbol {
+            name: Arc::from(name),
+            scope: Some(scope),
+            arg_kind: ArgKind::None,
+            inst_field: None,
+            builtin_var: None,
+            call_target: CallTarget::Builtin,
+        };
+        vm.program.symbols = vec![
+            sym("last_bullet", -1),
+            sym("lb", -7),
+            sym("previous_bullet", -1),
+            sym("visited", -2),
+        ];
+        let ins = |opcode, first, second, immediate, operand, symbol, comparison| Instruction {
+            address: 0,
+            opcode,
+            first,
+            second,
+            immediate,
+            extra: 0,
+            comparison,
+            operand,
+            target: None,
+            symbol,
+            local_slot: u16::MAX,
+        };
+
+        // Mirrors DELTARUNE Ch5 `obj_plat_enm_yellow_ufohat_Draw_0`:
+        //   var lb = last_bullet;
+        //   while (lb != noone) {
+        //       with (lb) {
+        //           other.visited += 1;
+        //           lb = previous_bullet;
+        //       }
+        //   }
+        let mut instructions = vec![
+            // 0: lb = self.last_bullet
+            ins(Opcode::Push, Type::Variable, Type::Real, -1, 0xa000_0000, Some(0), 0),
+            ins(Opcode::Store, Type::Variable, Type::Variable, -7, 0xa000_0000, Some(1), 0),
+            // 2: loop_head: lb != -4
+            ins(Opcode::PushLocal, Type::Variable, Type::Real, -7, 0xa000_0000, Some(1), 0),
+            ins(Opcode::PushShort, Type::Short, Type::Real, -4, 0, None, 0),
+            ins(Opcode::Compare, Type::Int, Type::Variable, 0, 0, None, 4),
+            ins(Opcode::BranchFalse, Type::Real, Type::Real, 0, 0, None, 0), // 5 -> 16 (exit)
+            // 6: with (lb)
+            ins(Opcode::PushLocal, Type::Variable, Type::Real, -7, 0xa000_0000, Some(1), 0),
+            ins(Opcode::Conv, Type::Variable, Type::Int, 0, 0, None, 0),
+            ins(Opcode::WithEnter, Type::Real, Type::Real, 0, 0, None, 0),   // 8 -> 16 (after with)
+            // 9: other.visited = other.visited + 1
+            ins(Opcode::Push, Type::Variable, Type::Real, -2, 0xa000_0000, Some(3), 0),
+            ins(Opcode::PushShort, Type::Short, Type::Real, 1, 0, None, 0),
+            ins(Opcode::Add, Type::Int, Type::Variable, 0, 0, None, 0),
+            ins(Opcode::Store, Type::Variable, Type::Variable, -2, 0xa000_0000, Some(3), 0),
+            // 13: lb = self.previous_bullet
+            ins(Opcode::Push, Type::Variable, Type::Real, -1, 0xa000_0000, Some(2), 0),
+            ins(Opcode::Store, Type::Variable, Type::Variable, -7, 0xa000_0000, Some(1), 0),
+            // 15: WithNext -> 9; 16: Branch -> 2
+            ins(Opcode::WithNext, Type::Real, Type::Real, 0, 0, None, 0),    // 15 -> 9
+            ins(Opcode::Branch, Type::Real, Type::Real, 0, 0, None, 0),      // 16 -> 2
+            // 17: Exit
+            ins(Opcode::Exit, Type::Real, Type::Real, 0, 0, None, 0),
+        ];
+        instructions[5].target = Some(17);
+        instructions[8].target = Some(16);
+        instructions[15].target = Some(9);
+        instructions[16].target = Some(2);
+
+        vm.program.bodies.push(Body { instructions });
+        vm.program.codes.push(Code {
+            name: Arc::from("ufohat_draw_loop_test"),
+            locals: 1,
+            arguments: 0,
+            offset: 0,
+            byte_len: 0,
+            body: 0,
+            entry: 0,
+            fast_locals: 0,
+        });
+
+        vm.reset_budget();
+        vm.run_code(0, Context::instance(owner), vec![], 0).unwrap();
+        assert_eq!(
+            vm.world
+                .instances
+                .get(&owner)
+                .unwrap()
+                .vars
+                .get("visited")
+                .unwrap()
+                .integer(),
+            1
+        );
     }
 }
