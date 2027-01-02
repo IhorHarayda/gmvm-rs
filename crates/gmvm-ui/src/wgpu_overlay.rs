@@ -101,6 +101,20 @@ struct GpuTexture {
     bind_group: wgpu::BindGroup,
 }
 
+/// Per-field settings delta emitted only for fields the user explicitly changed in the F1 overlay.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LiveSettingsDelta {
+    pub volume: Option<f32>,
+    pub fullscreen: Option<bool>,
+    pub scale: Option<u32>,
+}
+
+impl LiveSettingsDelta {
+    pub fn is_empty(&self) -> bool {
+        self.volume.is_none() && self.fullscreen.is_none() && self.scale.is_none()
+    }
+}
+
 /// Self-contained in-game `egui` overlay rendered directly onto the game's `wgpu` swapchain.
 pub struct InGameOverlay {
     ctx: Context,
@@ -110,7 +124,7 @@ pub struct InGameOverlay {
     start: Instant,
     pending_copy: Option<String>,
     last_live_settings: Option<(u32, bool, u32)>,
-    pending_live_settings: Option<(f32, bool, u32)>,
+    pending_live_settings: LiveSettingsDelta,
 
     pipeline: wgpu::RenderPipeline,
     uniform_buf: wgpu::Buffer,
@@ -277,7 +291,7 @@ impl InGameOverlay {
             start: Instant::now(),
             pending_copy: None,
             last_live_settings: None,
-            pending_live_settings: None,
+            pending_live_settings: LiveSettingsDelta::default(),
             pipeline,
             uniform_buf,
             uniform_bg,
@@ -322,9 +336,13 @@ impl InGameOverlay {
         self.pending_copy.take()
     }
 
-    /// Returns `(volume, fullscreen, scale)` whenever changed live inside the F1 overlay.
-    pub fn take_live_settings(&mut self) -> Option<(f32, bool, u32)> {
-        self.pending_live_settings.take()
+    /// Returns only the fields explicitly changed live inside the F1 overlay.
+    pub fn take_live_settings(&mut self) -> Option<LiveSettingsDelta> {
+        if self.pending_live_settings.is_empty() {
+            None
+        } else {
+            Some(std::mem::take(&mut self.pending_live_settings))
+        }
     }
 
     pub fn push_mouse_move(&mut self, x: f32, y: f32) {
@@ -416,11 +434,18 @@ impl InGameOverlay {
                 app.settings.fullscreen,
                 app.settings.scale,
             );
-            if self.last_live_settings != Some(cur) {
-                self.last_live_settings = Some(cur);
-                self.pending_live_settings =
-                    Some((app.settings.volume, app.settings.fullscreen, app.settings.scale));
+            if let Some(prev) = self.last_live_settings {
+                if cur.0 != prev.0 {
+                    self.pending_live_settings.volume = Some(app.settings.volume);
+                }
+                if cur.1 != prev.1 {
+                    self.pending_live_settings.fullscreen = Some(app.settings.fullscreen);
+                }
+                if cur.2 != prev.2 {
+                    self.pending_live_settings.scale = Some(app.settings.scale);
+                }
             }
+            self.last_live_settings = Some(cur);
         }
 
         for cmd in &full_output.platform_output.commands {

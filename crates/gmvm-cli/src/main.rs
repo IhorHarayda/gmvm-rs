@@ -1310,15 +1310,21 @@ fn play(mut vm: Vm, opts: PlayOptions) -> Result<()> {
                     if in_game_overlay.is_open() {
                         in_game_overlay.update_session_info(vm.window_caption(), vm.room_name());
                     }
-                    if let Some((vol, fs, new_scale)) = in_game_overlay.take_live_settings() {
-                        session.saved_volume = vol;
-                        if !session.muted {
-                            session
-                                .master_volume
-                                .store(vol.to_bits(), std::sync::atomic::Ordering::Relaxed);
+                    if let Some(delta) = in_game_overlay.take_live_settings() {
+                        if let Some(vol) = delta.volume {
+                            session.saved_volume = vol;
+                            if !session.muted {
+                                session
+                                    .master_volume
+                                    .store(vol.to_bits(), std::sync::atomic::Ordering::Relaxed);
+                            }
                         }
-                        session.user_fullscreen = Some(fs);
-                        live_scale = (new_scale > 0).then_some(new_scale);
+                        if let Some(fs) = delta.fullscreen {
+                            session.user_fullscreen = Some(fs);
+                        }
+                        if let Some(new_scale) = delta.scale {
+                            live_scale = (new_scale > 0).then_some(new_scale);
+                        }
                     }
                 }
                 let frame_dims = vm
@@ -1958,32 +1964,38 @@ impl Controllers {
             .enumerate()
             .filter_map(|(slot, device)| device.as_mut().map(|device| (slot, device)))
         {
-            let button = |value| f64::from(u8::from(device.button(value)));
-            let axis = |value| (f64::from(device.axis(value)) / 32767.0).clamp(-1.0, 1.0);
-            let buttons = [
-                button(Button::A),
-                button(Button::B),
-                button(Button::X),
-                button(Button::Y),
-                button(Button::LeftShoulder),
-                button(Button::RightShoulder),
-                axis(Axis::TriggerLeft).max(0.0),
-                axis(Axis::TriggerRight).max(0.0),
-                button(Button::Back),
-                button(Button::Start),
-                button(Button::LeftStick),
-                button(Button::RightStick),
-                button(Button::DPadUp),
-                button(Button::DPadDown),
-                button(Button::DPadLeft),
-                button(Button::DPadRight),
-            ];
-            let axes = [
-                axis(Axis::LeftX),
-                axis(Axis::LeftY),
-                axis(Axis::RightX),
-                axis(Axis::RightY),
-            ];
+            let (buttons, axes) = if paused {
+                ([0.0; 16], [0.0; 4])
+            } else {
+                let button = |value| f64::from(u8::from(device.button(value)));
+                let axis = |value| (f64::from(device.axis(value)) / 32767.0).clamp(-1.0, 1.0);
+                (
+                    [
+                        button(Button::A),
+                        button(Button::B),
+                        button(Button::X),
+                        button(Button::Y),
+                        button(Button::LeftShoulder),
+                        button(Button::RightShoulder),
+                        axis(Axis::TriggerLeft).max(0.0),
+                        axis(Axis::TriggerRight).max(0.0),
+                        button(Button::Back),
+                        button(Button::Start),
+                        button(Button::LeftStick),
+                        button(Button::RightStick),
+                        button(Button::DPadUp),
+                        button(Button::DPadDown),
+                        button(Button::DPadLeft),
+                        button(Button::DPadRight),
+                    ],
+                    [
+                        axis(Axis::LeftX),
+                        axis(Axis::LeftY),
+                        axis(Axis::RightX),
+                        axis(Axis::RightY),
+                    ],
+                )
+            };
             vm.update_gamepad(slot as i32, &device.name(), buttons, axes);
 
             // Apply SDL2 haptic rumble & controller LED color requested by GML.
