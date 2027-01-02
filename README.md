@@ -1,7 +1,7 @@
 # gmvm-rs
 
 <p>
-  <img src="https://img.shields.io/badge/version-27.1.1%20(stable%20release)-brightgreen" alt="Version 27.1.1 (stable release)" />
+  <img src="https://img.shields.io/badge/version-27.2.0%20(major%20release)-brightgreen" alt="Version 27.2.0 (major release)" />
   <img src="https://img.shields.io/badge/Rust-1.87%2B-orange?logo=rust" alt="Rust 1.87+" />
   <img src="https://img.shields.io/badge/edition-2024-blue" alt="Edition 2024" />
   <img src="https://img.shields.io/badge/targets-Linux%20%7C%20WASM%20%7C%20Termux-lightgrey" alt="Targets" />
@@ -103,7 +103,8 @@ Running **DELTARUNE Chapter 5** natively in `gmvm-rs` (`wgpu` GPU-accelerated ba
 - **Desktop Player (`play`)** — SDL2 window with `wgpu` GPU-accelerated rendering (Vulkan / Metal / DX12) and software fallback, Ogg Vorbis / WAV audio, gamepad support, and rebindable hotkeys.
 - **Web Player (`serve`, `pack`)** — Self-contained WebAssembly build in `web/` with local HTTP server and single-bundle packager.
 - **Native Decompiler (`decompile`)** — Exports `data.win` archives into GameMaker LTS 2026 `.yyp`/`.yy` projects or inspects individual scripts (`--only-code`).
-- **Qt6 Launcher & In-Game Overlay (`qt6/gmvm_overlay.py`)** — Desktop launcher and live F1 overlay for settings, hotkeys, and tools.
+- **Native Material Design 3 Launcher & In-Window Overlay (`gmvm-ui`)** — Pure Rust `egui` desktop launcher (5 live-switchable M3 dark themes, English/Ukrainian localization, and Termux:X11 `sdl2` + `egui_glow` support) plus a right-docked `F1` overlay rendered directly inside the game's `wgpu` window at 60–144 FPS.
+- **Native GMPK v1 Support (`gmpk`)** — Streaming `.gmpk` archive packing, inspection, verification, and extraction directly in Rust.
 - **Headless Runner (`run`)** — Deterministic automated runs, input replays, PNG frame dumps, and performance profiling without a window.
 - **Save Converter (`saves`)** — Convert between Web player JSON save backups and native PC save files.
 - **Archive Inspection (`info`, `disasm`, `call`)** — Inspect chunks, disassemble GML bytecode, and invoke scripts directly from the CLI.
@@ -112,7 +113,6 @@ Running **DELTARUNE Chapter 5** natively in `gmvm-rs` (`wgpu` GPU-accelerated ba
 
 - **Rust 1.87+** (edition 2024)
 - **SDL2** development libraries for the desktop player (`libsdl2-dev` on Debian/Ubuntu, `sdl2` on Arch/Fedora)
-- *Optional:* Python 3 with `PyQt6` or `PySide6` for the Qt6 launcher and overlay
 - *Optional:* `wasm32-unknown-unknown` target + `wasm-bindgen-cli` for the Web player
 
 ## Build & Run
@@ -120,7 +120,10 @@ Running **DELTARUNE Chapter 5** natively in `gmvm-rs` (`wgpu` GPU-accelerated ba
 ```sh
 cargo build --release
 
-# Launch a DELTARUNE installation directory directly
+# Open the native Material Design 3 launcher (when no data.win is next to the binary)
+./target/release/gmvm
+
+# Or launch a DELTARUNE installation directory directly
 ./target/release/gmvm /path/to/DELTARUNE
 
 # Or run a specific data.win with custom scale and volume
@@ -147,7 +150,7 @@ Run `gmvm <command> --help` to see all options for any subcommand.
 
 | Key | Action |
 | --- | --- |
-| `F1` | Toggle Qt6 overlay |
+| `F1` | Toggle in-game overlay |
 | `F2` | Pause / resume |
 | `F3` | FPS overlay |
 | `F8` | Mute / unmute |
@@ -155,13 +158,13 @@ Run `gmvm <command> --help` to see all options for any subcommand.
 | `F12` | Save screenshot (PNG) |
 | `Tab` | Hold for 4x fast-forward |
 
-Hotkeys can be rebound in the Qt6 overlay or edited directly in `~/.config/gmvm/hotkeys.json`.
+Hotkeys can be rebound in the launcher or in-game `F1` overlay, or edited directly in `~/.config/gmvm/hotkeys.json`.
 
 ## Development & Testing
 
 ```sh
 cargo test                                # Full suite (requires SDL2)
-cargo test --no-default-features          # Headless unit & integration tests
+cargo test --workspace --no-default-features # Headless unit & integration tests
 cargo run --example make_demo -- demo.win # Generate a small test archive (no game files needed)
 ```
 
