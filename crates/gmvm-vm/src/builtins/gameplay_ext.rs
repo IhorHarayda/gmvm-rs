@@ -14,7 +14,8 @@ impl Vm {
         let get = |index: usize| args.get(index).cloned().unwrap_or_default();
         let num = |index: usize| args.get(index).map(Value::real).unwrap_or_default();
         let integer = |index: usize| args.get(index).map(Value::id).unwrap_or_default();
-        let selector_arg = |index: usize| args.get(index).and_then(Value::selector_id).unwrap_or(-4);
+        let selector_arg =
+            |index: usize| args.get(index).and_then(Value::selector_id).unwrap_or(-4);
         let yes = |index: usize| args.get(index).is_some_and(Value::truth);
         let text = |index: usize| get(index).to_string();
         let id = match context.this {
@@ -128,9 +129,10 @@ impl Vm {
                     .get(integer(1) as usize)
                     .and_then(Option::as_ref)
                     .map(|p| p.points.clone());
-                if let (Some(pts), Some(Some(dst))) =
-                    (src_pts, self.world.assets.paths.get_mut(integer(0) as usize))
-                {
+                if let (Some(pts), Some(Some(dst))) = (
+                    src_pts,
+                    self.world.assets.paths.get_mut(integer(0) as usize),
+                ) {
                     dst.points.extend(pts);
                 }
                 Undefined
@@ -170,8 +172,16 @@ impl Vm {
                 if let Some(Some(p)) = self.world.assets.paths.get_mut(integer(0) as usize) {
                     if !p.points.is_empty() {
                         let axis = usize::from(name == "path_flip");
-                        let min = p.points.iter().map(|pt| pt[axis]).fold(f64::INFINITY, f64::min);
-                        let max = p.points.iter().map(|pt| pt[axis]).fold(f64::NEG_INFINITY, f64::max);
+                        let min = p
+                            .points
+                            .iter()
+                            .map(|pt| pt[axis])
+                            .fold(f64::INFINITY, f64::min);
+                        let max = p
+                            .points
+                            .iter()
+                            .map(|pt| pt[axis])
+                            .fold(f64::NEG_INFINITY, f64::max);
                         let sum = min + max;
                         for pt in &mut p.points {
                             pt[axis] = sum - pt[axis];
@@ -194,8 +204,10 @@ impl Vm {
                 let (sx, sy) = (num(1), num(2));
                 if let Some(Some(p)) = self.world.assets.paths.get_mut(integer(0) as usize) {
                     if !p.points.is_empty() {
-                        let cx = p.points.iter().map(|pt| pt[0]).sum::<f64>() / p.points.len() as f64;
-                        let cy = p.points.iter().map(|pt| pt[1]).sum::<f64>() / p.points.len() as f64;
+                        let cx =
+                            p.points.iter().map(|pt| pt[0]).sum::<f64>() / p.points.len() as f64;
+                        let cy =
+                            p.points.iter().map(|pt| pt[1]).sum::<f64>() / p.points.len() as f64;
                         for pt in &mut p.points {
                             pt[0] = cx + (pt[0] - cx) * sx;
                             pt[1] = cy + (pt[1] - cy) * sy;
@@ -208,8 +220,10 @@ impl Vm {
                 let (sin, cos) = (-num(1)).to_radians().sin_cos();
                 if let Some(Some(p)) = self.world.assets.paths.get_mut(integer(0) as usize) {
                     if !p.points.is_empty() {
-                        let cx = p.points.iter().map(|pt| pt[0]).sum::<f64>() / p.points.len() as f64;
-                        let cy = p.points.iter().map(|pt| pt[1]).sum::<f64>() / p.points.len() as f64;
+                        let cx =
+                            p.points.iter().map(|pt| pt[0]).sum::<f64>() / p.points.len() as f64;
+                        let cy =
+                            p.points.iter().map(|pt| pt[1]).sum::<f64>() / p.points.len() as f64;
                         for pt in &mut p.points {
                             let dx = pt[0] - cx;
                             let dy = pt[1] - cy;
@@ -403,7 +417,11 @@ impl Vm {
                         }
                     }
                 }
-                Real(if best.is_finite() { best } else { 1_000_000_000.0 })
+                Real(if best.is_finite() {
+                    best
+                } else {
+                    1_000_000_000.0
+                })
             }
             "collision_rectangle_list"
             | "collision_point_list"
@@ -417,8 +435,12 @@ impl Vm {
                         let selector = selector_arg(2);
                         let hits = id
                             .map(|i| {
-                                self.world
-                                    .instance_collision_list(i, [num(0), num(1)], selector, false)
+                                self.world.instance_collision_list(
+                                    i,
+                                    [num(0), num(1)],
+                                    selector,
+                                    false,
+                                )
                             })
                             .unwrap_or_default();
                         (hits, [num(0), num(1)], 3, 4)
@@ -896,8 +918,11 @@ impl Vm {
             "struct_foreach" => {
                 if let Value::Struct(fields) = get(0) {
                     let func = get(1);
-                    let pairs: Vec<(Arc<str>, Value)> =
-                        fields.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+                    let pairs: Vec<(Arc<str>, Value)> = fields
+                        .borrow()
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect();
                     for (k, v) in pairs {
                         self.call_value(
                             func.clone(),
@@ -1038,7 +1063,11 @@ impl Vm {
                 let size = integer(2).max(0) as usize;
                 let buf = self.buffers.get(integer(0))?;
                 let end = (off + size).min(buf.bytes.len());
-                let slice = if off <= end { &buf.bytes[off..end] } else { &[] };
+                let slice = if off <= end {
+                    &buf.bytes[off..end]
+                } else {
+                    &[]
+                };
                 Text(Arc::from(b64_encode(slice)))
             }
             "buffer_base64_decode" => {
@@ -1056,7 +1085,11 @@ impl Vm {
                 let size = integer(2).max(0) as usize;
                 let buf = self.buffers.get(integer(0))?;
                 let end = (off + size).min(buf.bytes.len());
-                let slice = if off <= end { &buf.bytes[off..end] } else { &[] };
+                let slice = if off <= end {
+                    &buf.bytes[off..end]
+                } else {
+                    &[]
+                };
                 Long(i64::from(crc32_ieee(slice)))
             }
             "buffer_md5" => {
@@ -1064,7 +1097,11 @@ impl Vm {
                 let size = integer(2).max(0) as usize;
                 let buf = self.buffers.get(integer(0))?;
                 let end = (off + size).min(buf.bytes.len());
-                let slice = if off <= end { &buf.bytes[off..end] } else { &[] };
+                let slice = if off <= end {
+                    &buf.bytes[off..end]
+                } else {
+                    &[]
+                };
                 Text(Arc::from(md5_hex(slice)))
             }
             "md5_string_utf8" | "md5_string_unicode" => {
@@ -1084,7 +1121,11 @@ impl Vm {
                 let size = integer(2).max(0) as usize;
                 let buf = self.buffers.get(integer(0))?;
                 let end = (off + size).min(buf.bytes.len());
-                let slice = if off <= end { &buf.bytes[off..end] } else { &[] };
+                let slice = if off <= end {
+                    &buf.bytes[off..end]
+                } else {
+                    &[]
+                };
                 Text(Arc::from(sha1_hex(slice)))
             }
             "sha1_string_utf8" | "sha1_string_unicode" => {
@@ -1138,7 +1179,10 @@ impl Vm {
                         let dst_off = integer(4).max(0) as usize;
                         let end = src_off.saturating_add(src_len).min(data.len());
                         if src_off <= end {
-                            let _ = self.buffers.get(integer(0))?.copy_in(dst_off, &data[src_off..end]);
+                            let _ = self
+                                .buffers
+                                .get(integer(0))?
+                                .copy_in(dst_off, &data[src_off..end]);
                         }
                     }
                 }
@@ -1204,7 +1248,9 @@ impl Vm {
             "surface_get_depth_disable" => Bool(self.world.render.surface_depth_disabled),
             "surface_get_format" => Int(0),
             "surface_format_is_supported" => Bool(integer(0) == 0),
-            "texturegroup_load" | "texturegroup_unload" | "texturegroup_set_mode"
+            "texturegroup_load"
+            | "texturegroup_unload"
+            | "texturegroup_set_mode"
             | "texture_global_scale" => Undefined,
             "texturegroup_get_status" => Int(2), // texturegroup_status_loaded
             "sprite_get_info" => {
@@ -1309,7 +1355,10 @@ impl Vm {
                     map.insert(Arc::from("bbox_top"), Int(bounds[1]));
                     map.insert(Arc::from("bbox_right"), Int(bounds[2]));
                     map.insert(Arc::from("bbox_bottom"), Int(bounds[3]));
-                    map.insert(Arc::from("frame_speed"), Real(speed.map(|(s, _)| s).unwrap_or(1.0)));
+                    map.insert(
+                        Arc::from("frame_speed"),
+                        Real(speed.map(|(s, _)| s).unwrap_or(1.0)),
+                    );
                     map.insert(
                         Arc::from("frame_type"),
                         Int(speed.map(|(_, p)| i32::from(p)).unwrap_or(0)),
@@ -1330,7 +1379,10 @@ impl Vm {
             }
             "font_get_info" => {
                 let mut map = Variables::default();
-                map.insert(Arc::from("size"), Real(self.world.assets.graphics.font_height(integer(0))));
+                map.insert(
+                    Arc::from("size"),
+                    Real(self.world.assets.graphics.font_height(integer(0))),
+                );
                 Value::object(map)
             }
             "sprite_nineslice_create" => {
@@ -1409,7 +1461,11 @@ impl Vm {
                 _ => Text(Arc::from("")),
             },
             "fx_get_parameter" => match get(0) {
-                Value::Struct(f) => f.borrow().get(text(1).as_str()).cloned().unwrap_or(Real(0.0)),
+                Value::Struct(f) => f
+                    .borrow()
+                    .get(text(1).as_str())
+                    .cloned()
+                    .unwrap_or(Real(0.0)),
                 _ => Real(0.0),
             },
             "fx_set_parameter" => {
@@ -1458,16 +1514,13 @@ impl Vm {
             },
             "fx_set_single_layer" => {
                 if let Value::Struct(f) = get(0) {
-                    f.borrow_mut().insert(Arc::from("single_layer"), Bool(yes(1)));
+                    f.borrow_mut()
+                        .insert(Arc::from("single_layer"), Bool(yes(1)));
                 }
                 Undefined
             }
             "fx_get_single_layer" => match get(0) {
-                Value::Struct(f) => Bool(
-                    f.borrow()
-                        .get("single_layer")
-                        .is_some_and(Value::truth),
-                ),
+                Value::Struct(f) => Bool(f.borrow().get("single_layer").is_some_and(Value::truth)),
                 _ => Bool(false),
             },
             "layer_set_fx" => {
@@ -1477,7 +1530,11 @@ impl Vm {
                     Text(name) => name == &l.name,
                     other => other.id() == l.id,
                 }) {
-                    layer.fx = if matches!(fx, Undefined) { None } else { Some(fx) };
+                    layer.fx = if matches!(fx, Undefined) {
+                        None
+                    } else {
+                        Some(fx)
+                    };
                     layer.fx_enabled = layer.fx.is_some();
                 }
                 Undefined
@@ -1541,7 +1598,10 @@ impl Vm {
                 self.world.runtime_sequences.insert(id, asset);
                 let mut map = Variables::default();
                 map.insert(Arc::from("id"), Int(id));
-                map.insert(Arc::from("name"), Text(Arc::from(format!("runtime_seq_{id}"))));
+                map.insert(
+                    Arc::from("name"),
+                    Text(Arc::from(format!("runtime_seq_{id}"))),
+                );
                 map.insert(Arc::from("length"), Real(60.0));
                 map.insert(Arc::from("playback"), Int(0));
                 map.insert(Arc::from("playbackSpeed"), Real(30.0));
@@ -1671,7 +1731,11 @@ impl Vm {
                 Undefined
             }
             "layer_sequence_exists" => {
-                let elem_id = if args.len() >= 2 { integer(1) } else { integer(0) };
+                let elem_id = if args.len() >= 2 {
+                    integer(1)
+                } else {
+                    integer(0)
+                };
                 Bool(self.world.layer_sequences.contains_key(&elem_id))
             }
             "layer_sequence_x" => {
@@ -1793,13 +1857,12 @@ impl Vm {
                     .map(|i| i.head_position)
                     .unwrap_or(0.0),
             ),
-            "layer_sequence_get_headdir" => Int(
-                self.world
-                    .layer_sequences
-                    .get(&integer(0))
-                    .map(|i| i.head_direction)
-                    .unwrap_or(1),
-            ),
+            "layer_sequence_get_headdir" => Int(self
+                .world
+                .layer_sequences
+                .get(&integer(0))
+                .map(|i| i.head_direction)
+                .unwrap_or(1)),
             "layer_sequence_get_speedscale" => Real(
                 self.world
                     .layer_sequences
@@ -1814,13 +1877,12 @@ impl Vm {
                     .map(|i| i.length)
                     .unwrap_or(0.0),
             ),
-            "layer_sequence_get_sequence" => Int(
-                self.world
-                    .layer_sequences
-                    .get(&integer(0))
-                    .map(|i| i.sequence_id)
-                    .unwrap_or(-1),
-            ),
+            "layer_sequence_get_sequence" => Int(self
+                .world
+                .layer_sequences
+                .get(&integer(0))
+                .map(|i| i.sequence_id)
+                .unwrap_or(-1)),
             "layer_sequence_get_instance" => {
                 if let Some(inst) = self.world.layer_sequences.get(&integer(0)) {
                     let mut map = Variables::default();
@@ -1887,16 +1949,18 @@ impl Vm {
                 .get(&integer(0))
                 .map(|ts| ts.state)
                 .unwrap_or(0)),
-            "time_source_get_time_remaining" => Real(self
-                .time_sources
-                .get(&integer(0))
-                .map(|ts| ts.remaining.max(0.0))
-                .unwrap_or(0.0)),
-            "time_source_get_period" => Real(self
-                .time_sources
-                .get(&integer(0))
-                .map(|ts| ts.period)
-                .unwrap_or(0.0)),
+            "time_source_get_time_remaining" => Real(
+                self.time_sources
+                    .get(&integer(0))
+                    .map(|ts| ts.remaining.max(0.0))
+                    .unwrap_or(0.0),
+            ),
+            "time_source_get_period" => Real(
+                self.time_sources
+                    .get(&integer(0))
+                    .map(|ts| ts.period)
+                    .unwrap_or(0.0),
+            ),
             "time_source_get_units" => Int(self
                 .time_sources
                 .get(&integer(0))
@@ -1983,9 +2047,7 @@ impl Vm {
 
             "audio_emitter_create" => Int(self.world.audio.emitter_create()),
             "audio_bus_create" => self.world.create_audio_bus(),
-            "audio_effect_create" => {
-                crate::game::make_audio_effect_struct(integer(0), args.get(1))
-            }
+            "audio_effect_create" => crate::game::make_audio_effect_struct(integer(0), args.get(1)),
             "audio_emitter_bus" => {
                 let emitter = integer(0);
                 let bus_id = crate::game::World::audio_bus_id(&get(1));
@@ -2267,7 +2329,8 @@ impl Vm {
                             val
                         } else if let Some(Array(pts)) = b.get("points") {
                             let curve_type = b.get("type").map(Value::id).unwrap_or(0) as u32;
-                            let iterations = b.get("iterations").map(Value::id).unwrap_or(16) as u32;
+                            let iterations =
+                                b.get("iterations").map(Value::id).unwrap_or(16) as u32;
                             let points: Vec<crate::game::AnimCurvePoint> = pts
                                 .borrow()
                                 .iter()
@@ -2415,10 +2478,13 @@ impl Vm {
             "mp_grid_path" => {
                 let grid_id = integer(0);
                 let path_id = integer(1);
-                let found = self
-                    .data
-                    .mp_grid_ref(grid_id)?
-                    .find_path(num(2), num(3), num(4), num(5), yes(6));
+                let found = self.data.mp_grid_ref(grid_id)?.find_path(
+                    num(2),
+                    num(3),
+                    num(4),
+                    num(5),
+                    yes(6),
+                );
                 if let Some(pts) = found {
                     if let Some(Some(path)) = self.world.assets.paths.get_mut(path_id as usize) {
                         path.points = pts.into_iter().map(|[x, y]| [x, y, 100.0]).collect();
@@ -2499,9 +2565,15 @@ impl Vm {
             }
             "d3d_set_projection" => {
                 let view = build_lookat_9(
-                    num(0), num(1), num(2),
-                    num(3), num(4), num(5),
-                    num(6), num(7), num(8),
+                    num(0),
+                    num(1),
+                    num(2),
+                    num(3),
+                    num(4),
+                    num(5),
+                    num(6),
+                    num(7),
+                    num(8),
                 );
                 let (w, h) = self.window_size();
                 let aspect = f64::from(w.max(1)) / f64::from(h.max(1));
@@ -2514,9 +2586,15 @@ impl Vm {
             }
             "d3d_set_projection_ext" => {
                 let view = build_lookat_9(
-                    num(0), num(1), num(2),
-                    num(3), num(4), num(5),
-                    num(6), num(7), num(8),
+                    num(0),
+                    num(1),
+                    num(2),
+                    num(3),
+                    num(4),
+                    num(5),
+                    num(6),
+                    num(7),
+                    num(8),
                 );
                 let proj = build_perspective_fov_matrix(
                     num(9),
@@ -2535,7 +2613,8 @@ impl Vm {
                 let cx = x + w * 0.5;
                 let cy = y + h * 0.5;
                 let rad = angle.to_radians();
-                let view = build_lookat_9(cx, cy, -16000.0, cx, cy, 0.0, rad.sin(), -rad.cos(), 0.0);
+                let view =
+                    build_lookat_9(cx, cy, -16000.0, cx, cy, 0.0, rad.sin(), -rad.cos(), 0.0);
                 let proj = build_ortho_matrix(w, h, 1.0, 32000.0);
                 self.world.render.matrices[0] = view;
                 self.world.render.matrices[1] = proj;
@@ -2548,7 +2627,12 @@ impl Vm {
                 let cy = y + h * 0.5;
                 let rad = angle.to_radians();
                 let view = build_lookat_9(cx, cy, -w, cx, cy, 0.0, rad.sin(), -rad.cos(), 0.0);
-                let proj = build_perspective_fov_matrix(60.0, (w / h.max(1.0)).abs().max(1e-4), 1.0, 32000.0);
+                let proj = build_perspective_fov_matrix(
+                    60.0,
+                    (w / h.max(1.0)).abs().max(1e-4),
+                    1.0,
+                    32000.0,
+                );
                 self.world.render.matrices[0] = view;
                 self.world.render.matrices[1] = proj;
                 self.world.render.d3d_enabled = true;
@@ -2561,27 +2645,32 @@ impl Vm {
                 Undefined
             }
             "d3d_transform_set_translation" => {
-                self.world.render.matrices[2] = build_trs_9(num(0), num(1), num(2), 0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+                self.world.render.matrices[2] =
+                    build_trs_9(num(0), num(1), num(2), 0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
                 self.sync_active_canvas_matrices();
                 Undefined
             }
             "d3d_transform_set_scaling" => {
-                self.world.render.matrices[2] = build_trs_9(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, num(0), num(1), num(2));
+                self.world.render.matrices[2] =
+                    build_trs_9(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, num(0), num(1), num(2));
                 self.sync_active_canvas_matrices();
                 Undefined
             }
             "d3d_transform_set_rotation_x" => {
-                self.world.render.matrices[2] = build_trs_9(0.0, 0.0, 0.0, num(0), 0.0, 0.0, 1.0, 1.0, 1.0);
+                self.world.render.matrices[2] =
+                    build_trs_9(0.0, 0.0, 0.0, num(0), 0.0, 0.0, 1.0, 1.0, 1.0);
                 self.sync_active_canvas_matrices();
                 Undefined
             }
             "d3d_transform_set_rotation_y" => {
-                self.world.render.matrices[2] = build_trs_9(0.0, 0.0, 0.0, 0.0, num(0), 0.0, 1.0, 1.0, 1.0);
+                self.world.render.matrices[2] =
+                    build_trs_9(0.0, 0.0, 0.0, 0.0, num(0), 0.0, 1.0, 1.0, 1.0);
                 self.sync_active_canvas_matrices();
                 Undefined
             }
             "d3d_transform_set_rotation_z" => {
-                self.world.render.matrices[2] = build_trs_9(0.0, 0.0, 0.0, 0.0, 0.0, num(0), 1.0, 1.0, 1.0);
+                self.world.render.matrices[2] =
+                    build_trs_9(0.0, 0.0, 0.0, 0.0, 0.0, num(0), 1.0, 1.0, 1.0);
                 self.sync_active_canvas_matrices();
                 Undefined
             }
@@ -2616,7 +2705,10 @@ impl Vm {
                 Undefined
             }
             "d3d_transform_stack_push" => {
-                self.world.render.matrix_stack.push(self.world.render.matrices[2]);
+                self.world
+                    .render
+                    .matrix_stack
+                    .push(self.world.render.matrices[2]);
                 Bool(true)
             }
             "d3d_transform_stack_pop" => {
@@ -2693,10 +2785,9 @@ impl Vm {
                     "d3d_vertex_normal_color" | "d3d_vertex_normal_colour" => {
                         ([0.0, 0.0], Color(integer(6) as u32).rgba(num(7)))
                     }
-                    "d3d_vertex_normal_texture" => (
-                        [num(6), num(7)],
-                        self.world.color.rgba(self.world.alpha),
-                    ),
+                    "d3d_vertex_normal_texture" => {
+                        ([num(6), num(7)], self.world.color.rgba(self.world.alpha))
+                    }
                     _ => ([num(6), num(7)], Color(integer(8) as u32).rgba(num(9))),
                 };
                 if let Some(prim) = self.world.render.primitive.as_mut() {
@@ -2723,21 +2814,81 @@ impl Vm {
                 let c = self.world.color.rgba(self.world.alpha);
                 let verts = if name == "d3d_draw_wall" {
                     vec![
-                        PrimitiveVertex { position: [x1, y1, z1], uv: [0.0, 0.0], color: c, normal: [0.0, 0.0, 1.0] },
-                        PrimitiveVertex { position: [x2, y2, z1], uv: [hrep, 0.0], color: c, normal: [0.0, 0.0, 1.0] },
-                        PrimitiveVertex { position: [x2, y2, z2], uv: [hrep, vrep], color: c, normal: [0.0, 0.0, 1.0] },
-                        PrimitiveVertex { position: [x1, y1, z1], uv: [0.0, 0.0], color: c, normal: [0.0, 0.0, 1.0] },
-                        PrimitiveVertex { position: [x2, y2, z2], uv: [hrep, vrep], color: c, normal: [0.0, 0.0, 1.0] },
-                        PrimitiveVertex { position: [x1, y1, z2], uv: [0.0, vrep], color: c, normal: [0.0, 0.0, 1.0] },
+                        PrimitiveVertex {
+                            position: [x1, y1, z1],
+                            uv: [0.0, 0.0],
+                            color: c,
+                            normal: [0.0, 0.0, 1.0],
+                        },
+                        PrimitiveVertex {
+                            position: [x2, y2, z1],
+                            uv: [hrep, 0.0],
+                            color: c,
+                            normal: [0.0, 0.0, 1.0],
+                        },
+                        PrimitiveVertex {
+                            position: [x2, y2, z2],
+                            uv: [hrep, vrep],
+                            color: c,
+                            normal: [0.0, 0.0, 1.0],
+                        },
+                        PrimitiveVertex {
+                            position: [x1, y1, z1],
+                            uv: [0.0, 0.0],
+                            color: c,
+                            normal: [0.0, 0.0, 1.0],
+                        },
+                        PrimitiveVertex {
+                            position: [x2, y2, z2],
+                            uv: [hrep, vrep],
+                            color: c,
+                            normal: [0.0, 0.0, 1.0],
+                        },
+                        PrimitiveVertex {
+                            position: [x1, y1, z2],
+                            uv: [0.0, vrep],
+                            color: c,
+                            normal: [0.0, 0.0, 1.0],
+                        },
                     ]
                 } else {
                     vec![
-                        PrimitiveVertex { position: [x1, y1, z1], uv: [0.0, 0.0], color: c, normal: [0.0, 0.0, 1.0] },
-                        PrimitiveVertex { position: [x2, y1, z1], uv: [hrep, 0.0], color: c, normal: [0.0, 0.0, 1.0] },
-                        PrimitiveVertex { position: [x2, y2, z2], uv: [hrep, vrep], color: c, normal: [0.0, 0.0, 1.0] },
-                        PrimitiveVertex { position: [x1, y1, z1], uv: [0.0, 0.0], color: c, normal: [0.0, 0.0, 1.0] },
-                        PrimitiveVertex { position: [x2, y2, z2], uv: [hrep, vrep], color: c, normal: [0.0, 0.0, 1.0] },
-                        PrimitiveVertex { position: [x1, y2, z2], uv: [0.0, vrep], color: c, normal: [0.0, 0.0, 1.0] },
+                        PrimitiveVertex {
+                            position: [x1, y1, z1],
+                            uv: [0.0, 0.0],
+                            color: c,
+                            normal: [0.0, 0.0, 1.0],
+                        },
+                        PrimitiveVertex {
+                            position: [x2, y1, z1],
+                            uv: [hrep, 0.0],
+                            color: c,
+                            normal: [0.0, 0.0, 1.0],
+                        },
+                        PrimitiveVertex {
+                            position: [x2, y2, z2],
+                            uv: [hrep, vrep],
+                            color: c,
+                            normal: [0.0, 0.0, 1.0],
+                        },
+                        PrimitiveVertex {
+                            position: [x1, y1, z1],
+                            uv: [0.0, 0.0],
+                            color: c,
+                            normal: [0.0, 0.0, 1.0],
+                        },
+                        PrimitiveVertex {
+                            position: [x2, y2, z2],
+                            uv: [hrep, vrep],
+                            color: c,
+                            normal: [0.0, 0.0, 1.0],
+                        },
+                        PrimitiveVertex {
+                            position: [x1, y2, z2],
+                            uv: [0.0, vrep],
+                            color: c,
+                            normal: [0.0, 0.0, 1.0],
+                        },
                     ]
                 };
                 self.world.draw_primitives(4, &verts, tex, true)?;
@@ -2750,20 +2901,86 @@ impl Vm {
                 let c = self.world.color.rgba(self.world.alpha);
                 let mut verts = Vec::with_capacity(36);
                 let faces: [([f64; 3], [f64; 3], [f64; 3], [f64; 3], [f64; 3]); 6] = [
-                    ([x1, y1, z2], [x2, y1, z2], [x2, y2, z2], [x1, y2, z2], [0.0, 0.0, 1.0]),
-                    ([x2, y1, z1], [x1, y1, z1], [x1, y2, z1], [x2, y2, z1], [0.0, 0.0, -1.0]),
-                    ([x1, y1, z1], [x2, y1, z1], [x2, y1, z2], [x1, y1, z2], [0.0, -1.0, 0.0]),
-                    ([x2, y2, z1], [x1, y2, z1], [x1, y2, z2], [x2, y2, z2], [0.0, 1.0, 0.0]),
-                    ([x1, y2, z1], [x1, y1, z1], [x1, y1, z2], [x1, y2, z2], [-1.0, 0.0, 0.0]),
-                    ([x2, y1, z1], [x2, y2, z1], [x2, y2, z2], [x2, y1, z2], [1.0, 0.0, 0.0]),
+                    (
+                        [x1, y1, z2],
+                        [x2, y1, z2],
+                        [x2, y2, z2],
+                        [x1, y2, z2],
+                        [0.0, 0.0, 1.0],
+                    ),
+                    (
+                        [x2, y1, z1],
+                        [x1, y1, z1],
+                        [x1, y2, z1],
+                        [x2, y2, z1],
+                        [0.0, 0.0, -1.0],
+                    ),
+                    (
+                        [x1, y1, z1],
+                        [x2, y1, z1],
+                        [x2, y1, z2],
+                        [x1, y1, z2],
+                        [0.0, -1.0, 0.0],
+                    ),
+                    (
+                        [x2, y2, z1],
+                        [x1, y2, z1],
+                        [x1, y2, z2],
+                        [x2, y2, z2],
+                        [0.0, 1.0, 0.0],
+                    ),
+                    (
+                        [x1, y2, z1],
+                        [x1, y1, z1],
+                        [x1, y1, z2],
+                        [x1, y2, z2],
+                        [-1.0, 0.0, 0.0],
+                    ),
+                    (
+                        [x2, y1, z1],
+                        [x2, y2, z1],
+                        [x2, y2, z2],
+                        [x2, y1, z2],
+                        [1.0, 0.0, 0.0],
+                    ),
                 ];
                 for (a, b, d, e, n) in faces {
-                    verts.push(PrimitiveVertex { position: a, uv: [0.0, 0.0], color: c, normal: n });
-                    verts.push(PrimitiveVertex { position: b, uv: [hrep, 0.0], color: c, normal: n });
-                    verts.push(PrimitiveVertex { position: d, uv: [hrep, vrep], color: c, normal: n });
-                    verts.push(PrimitiveVertex { position: a, uv: [0.0, 0.0], color: c, normal: n });
-                    verts.push(PrimitiveVertex { position: d, uv: [hrep, vrep], color: c, normal: n });
-                    verts.push(PrimitiveVertex { position: e, uv: [0.0, vrep], color: c, normal: n });
+                    verts.push(PrimitiveVertex {
+                        position: a,
+                        uv: [0.0, 0.0],
+                        color: c,
+                        normal: n,
+                    });
+                    verts.push(PrimitiveVertex {
+                        position: b,
+                        uv: [hrep, 0.0],
+                        color: c,
+                        normal: n,
+                    });
+                    verts.push(PrimitiveVertex {
+                        position: d,
+                        uv: [hrep, vrep],
+                        color: c,
+                        normal: n,
+                    });
+                    verts.push(PrimitiveVertex {
+                        position: a,
+                        uv: [0.0, 0.0],
+                        color: c,
+                        normal: n,
+                    });
+                    verts.push(PrimitiveVertex {
+                        position: d,
+                        uv: [hrep, vrep],
+                        color: c,
+                        normal: n,
+                    });
+                    verts.push(PrimitiveVertex {
+                        position: e,
+                        uv: [0.0, vrep],
+                        color: c,
+                        normal: n,
+                    });
                 }
                 self.world.draw_primitives(4, &verts, tex, true)?;
                 Undefined

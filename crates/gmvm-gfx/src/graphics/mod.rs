@@ -8,24 +8,23 @@ use crate::render_state::{PrimitiveVertex, TextureRef};
 use crate::shaders::{PreparedShader, ShadeInput};
 use crate::value::FxHashMap;
 use crate::{Error, Result};
-use std::sync::OnceLock;
 use std::io::{BufWriter, Read, Write};
 use std::sync::Arc;
-
+use std::sync::OnceLock;
 
 mod canvas_blit;
 mod canvas_draw;
 mod canvas_shaded;
 mod lut;
 mod sprites;
-mod textures;
 #[cfg(test)]
 mod tests;
+mod textures;
 
-use lut::{LUT512_CACHE, Lut512Cache, SendMutPixels, lookup_lut_u32, parallel_pool};
 use canvas_draw::{fill_rgba, weighted_color};
-use textures::decode_texture;
+use lut::{LUT512_CACHE, Lut512Cache, SendMutPixels, lookup_lut_u32, parallel_pool};
 pub use sprites::{Background, Graphics, NineSlice, PageItem, Sprite, SpriteDraw, page_region};
+use textures::decode_texture;
 pub use textures::{ImageView, decode_pe_icon};
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -60,12 +59,7 @@ impl Gradient {
         let [x, y, w, h] = self.rect;
         let u = ((point[0] - x) / w.max(f64::EPSILON)).clamp(0.0, 1.0);
         let v = ((point[1] - y) / h.max(f64::EPSILON)).clamp(0.0, 1.0);
-        let weights = [
-            (1.0 - u) * (1.0 - v),
-            u * (1.0 - v),
-            u * v,
-            (1.0 - u) * v,
-        ];
+        let weights = [(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v];
         let mut result = weighted_color(&self.colors.map(|c| c.rgba(1.0)), weights);
         result[3] = alpha;
         result

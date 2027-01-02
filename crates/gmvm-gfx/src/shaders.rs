@@ -448,9 +448,12 @@ fn hsv_to_rgb_f32(c: [f32; 3]) -> [f32; 3] {
     let [h, s, v] = c;
     let k = [1.0f32, 2.0 / 3.0, 1.0 / 3.0];
     [
-        v * (1.0 + s * ((((h + k[0]).rem_euclid(1.0) * 6.0 - 3.0).abs() - 1.0).clamp(0.0, 1.0) - 1.0)),
-        v * (1.0 + s * ((((h + k[1]).rem_euclid(1.0) * 6.0 - 3.0).abs() - 1.0).clamp(0.0, 1.0) - 1.0)),
-        v * (1.0 + s * ((((h + k[2]).rem_euclid(1.0) * 6.0 - 3.0).abs() - 1.0).clamp(0.0, 1.0) - 1.0)),
+        v * (1.0
+            + s * ((((h + k[0]).rem_euclid(1.0) * 6.0 - 3.0).abs() - 1.0).clamp(0.0, 1.0) - 1.0)),
+        v * (1.0
+            + s * ((((h + k[1]).rem_euclid(1.0) * 6.0 - 3.0).abs() - 1.0).clamp(0.0, 1.0) - 1.0)),
+        v * (1.0
+            + s * ((((h + k[2]).rem_euclid(1.0) * 6.0 - 3.0).abs() - 1.0).clamp(0.0, 1.0) - 1.0)),
     ]
 }
 
@@ -571,8 +574,8 @@ fn sample_nearest_uv(img: ImageView<'_>, u: f64, v: f64) -> [u8; 4] {
     if img.width == 0 || img.height == 0 {
         return [0, 0, 0, 0];
     }
-    let ix = ((u * img.width as f64 + 1e-4).floor() as isize).clamp(0, img.width as isize - 1)
-        as usize;
+    let ix =
+        ((u * img.width as f64 + 1e-4).floor() as isize).clamp(0, img.width as isize - 1) as usize;
     let iy = ((v * img.height as f64 + 1e-4).floor() as isize).clamp(0, img.height as isize - 1)
         as usize;
     img.pixel(ix, iy)
@@ -836,7 +839,9 @@ fn prepare_shader_inner<'a>(
     let kind = ShaderKind::from_name(name)?;
     let uf = |uname: &str| render.uniform_f(shader, uname);
     let uf1 = |uname: &str, default: f64| {
-        uf(uname).and_then(|v| v.first().copied()).unwrap_or(default)
+        uf(uname)
+            .and_then(|v| v.first().copied())
+            .unwrap_or(default)
     };
     match kind {
         ShaderKind::Shoujo => {
@@ -1281,7 +1286,11 @@ fn prepare_shader_inner<'a>(
             } else {
                 ([1.0 / tw, 0.0], -r)
             };
-            Some(PreparedShader::BoxBlur { step, start, end: r })
+            Some(PreparedShader::BoxBlur {
+                step,
+                start,
+                end: r,
+            })
         }
         ShaderKind::BlurDirectional => {
             let pos = uf("pos").unwrap_or(&[]);
@@ -1849,11 +1858,7 @@ impl Lut512Tables {
 }
 
 #[inline]
-pub fn sample_lut_general(
-    lut: ImageView<'_>,
-    region: [f64; 4],
-    base_rgb: [u8; 3],
-) -> [u8; 3] {
+pub fn sample_lut_general(lut: ImageView<'_>, region: [f64; 4], base_rgb: [u8; 3]) -> [u8; 3] {
     let r = f64::from(base_rgb[0]) / 255.0;
     let g = f64::from(base_rgb[1]) / 255.0;
     let b = f64::from(base_rgb[2]) / 255.0;
@@ -2066,7 +2071,8 @@ impl PreparedShader<'_> {
                 tex,
                 region,
             } => {
-                let lut_rgb = sample_lut_general(tex.as_view(), *region, [base[0], base[1], base[2]]);
+                let lut_rgb =
+                    sample_lut_general(tex.as_view(), *region, [base[0], base[1], base[2]]);
                 let mixed = lerp_rgb_f32([base[0], base[1], base[2]], lut_rgb, *strength);
                 Some(mul_rgba([mixed[0], mixed[1], mixed[2], base[3]], tint))
             }
@@ -2138,9 +2144,8 @@ impl PreparedShader<'_> {
             }
             Self::GrayscaleFade { fade } => {
                 let out = mul_rgba(base, tint);
-                let g = 0.21 * f32::from(out[0])
-                    + 0.72 * f32::from(out[1])
-                    + 0.07 * f32::from(out[2]);
+                let g =
+                    0.21 * f32::from(out[0]) + 0.72 * f32::from(out[1]) + 0.07 * f32::from(out[2]);
                 let f = *fade;
                 let inv = 1.0 - f;
                 Some([
@@ -2219,12 +2224,7 @@ impl PreparedShader<'_> {
             Self::BrightnessToAlpha => {
                 let bright = (u32::from(base[0]) + u32::from(base[1]) + u32::from(base[2])) / 3;
                 let a = div255(u32::from(base[3]) * u32::from(tint[3]));
-                Some([
-                    tint[0],
-                    tint[1],
-                    tint[2],
-                    div255(u32::from(a) * bright),
-                ])
+                Some([tint[0], tint[1], tint[2], div255(u32::from(a) * bright)])
             }
             Self::FadeToBlack {
                 starty,
@@ -2332,7 +2332,8 @@ impl PreparedShader<'_> {
             }
             Self::LuminosityToTransparency => {
                 let out_a = f32::from(div255(u32::from(base[3]) * u32::from(tint[3]))) / 255.0;
-                let lum = (f32::from(base[0]) + f32::from(base[1]) + f32::from(base[2])) / (3.0 * 255.0);
+                let lum =
+                    (f32::from(base[0]) + f32::from(base[1]) + f32::from(base[2])) / (3.0 * 255.0);
                 Some([0, 0, 0, f32_to_u8((1.0 - lum) * out_a)])
             }
             Self::Desaturation { amount } => {
@@ -2406,7 +2407,11 @@ impl PreparedShader<'_> {
                     out[3],
                 ])
             }
-            Self::RgbReplace { r: ir, g: ig, b: ib } => {
+            Self::RgbReplace {
+                r: ir,
+                g: ig,
+                b: ib,
+            } => {
                 let out = mul_rgba(base, tint);
                 let [r, g, b] = [
                     f32::from(out[0]) / 255.0,
@@ -2433,7 +2438,12 @@ impl PreparedShader<'_> {
                     hsv[2] = (hsv[2] + shift[2]).rem_euclid(1.0);
                 }
                 let rgb = hsv_to_rgb_f32(hsv);
-                Some([f32_to_u8(rgb[0]), f32_to_u8(rgb[1]), f32_to_u8(rgb[2]), out[3]])
+                Some([
+                    f32_to_u8(rgb[0]),
+                    f32_to_u8(rgb[1]),
+                    f32_to_u8(rgb[2]),
+                    out[3],
+                ])
             }
             Self::RgbYiqMatShift { cos_s, sin_s } => {
                 let out = mul_rgba(base, tint);
@@ -2476,7 +2486,12 @@ impl PreparedShader<'_> {
                 let pos = (atlas_uv[0] as f32 - *u0) * *inv_du;
                 let rgb = hsv_to_rgb_f32([(*offset + pos).rem_euclid(1.0), 1.0, 1.0]);
                 Some(mul_rgba(
-                    [f32_to_u8(rgb[0]), f32_to_u8(rgb[1]), f32_to_u8(rgb[2]), base[3]],
+                    [
+                        f32_to_u8(rgb[0]),
+                        f32_to_u8(rgb[1]),
+                        f32_to_u8(rgb[2]),
+                        base[3],
+                    ],
                     tint,
                 ))
             }
@@ -2813,7 +2828,11 @@ impl PreparedShader<'_> {
                 let Some(img) = base_img else {
                     return Some(mul_rgba(base, tint));
                 };
-                let q = if normal[2].abs() < 1e-9 { 1.0 } else { normal[2] };
+                let q = if normal[2].abs() < 1e-9 {
+                    1.0
+                } else {
+                    normal[2]
+                };
                 let s = sample_uv_u8(img, normal[0] / q, normal[1] / q, linear, false);
                 Some(mul_rgba(s, tint))
             }
@@ -2869,7 +2888,8 @@ impl PreparedShader<'_> {
                     return Some(mul_rgba(base, tint));
                 };
                 let dx_c = atlas_uv[0] - *center_x;
-                let adj_u = (dx_c * 1.05).clamp(-extents[0], extents[1].max(-extents[0])) + *center_x;
+                let adj_u =
+                    (dx_c * 1.05).clamp(-extents[0], extents[1].max(-extents[0])) + *center_x;
                 let mut ds = sample_uv_f32(img, adj_u, atlas_uv[1], linear, false)[3];
                 let sgn = (dx_c.abs() - extents[1]).signum();
                 ds *= (1.0 - sgn) as f32;
@@ -2900,9 +2920,15 @@ impl PreparedShader<'_> {
                 let dist = (adj_u - atlas_uv[0]).abs() as f32;
                 let out_a = ((ds - 2.0 * dist).max(0.0) + c2a).clamp(0.0, 1.0);
                 Some([
-                    f32_to_u8((f32::from(c1[0]) / 255.0) * (1.0 - c2a) + (f32::from(c2[0]) / 255.0) * c2a),
-                    f32_to_u8((f32::from(c1[1]) / 255.0) * (1.0 - c2a) + (f32::from(c2[1]) / 255.0) * c2a),
-                    f32_to_u8((f32::from(c1[2]) / 255.0) * (1.0 - c2a) + (f32::from(c2[2]) / 255.0) * c2a),
+                    f32_to_u8(
+                        (f32::from(c1[0]) / 255.0) * (1.0 - c2a) + (f32::from(c2[0]) / 255.0) * c2a,
+                    ),
+                    f32_to_u8(
+                        (f32::from(c1[1]) / 255.0) * (1.0 - c2a) + (f32::from(c2[1]) / 255.0) * c2a,
+                    ),
+                    f32_to_u8(
+                        (f32::from(c1[2]) / 255.0) * (1.0 - c2a) + (f32::from(c2[2]) / 255.0) * c2a,
+                    ),
                     f32_to_u8(out_a),
                 ])
             }
@@ -2934,15 +2960,31 @@ impl PreparedShader<'_> {
                         (pos_offset[1] + time * 0.007 + v).rem_euclid(1.0),
                     )
                 };
-                let s1 = sample_uv_f32(img, u1 * uvs[2] + uvs[0], v1 * uvs[3] + uvs[1], linear, false);
-                let s2 = sample_uv_f32(img, u2 * uvs[2] + uvs[0], v2 * uvs[3] + uvs[1], linear, false);
+                let s1 = sample_uv_f32(
+                    img,
+                    u1 * uvs[2] + uvs[0],
+                    v1 * uvs[3] + uvs[1],
+                    linear,
+                    false,
+                );
+                let s2 = sample_uv_f32(
+                    img,
+                    u2 * uvs[2] + uvs[0],
+                    v2 * uvs[3] + uvs[1],
+                    linear,
+                    false,
+                );
                 let tr = f32::from(tint[0]) / 255.0;
                 let tg = f32::from(tint[1]) / 255.0;
                 let tb = f32::from(tint[2]) / 255.0;
                 let falloff = (1.0 - (u - 0.5).abs() * 0.75) as f32;
                 let indent = 0.005;
                 let wave = (time + v * 6.0).sin() * indent + indent;
-                let a = if u > wave && u < 1.0 - wave { 1.0f32 } else { 0.0f32 };
+                let a = if u > wave && u < 1.0 - wave {
+                    1.0f32
+                } else {
+                    0.0f32
+                };
                 Some([
                     f32_to_u8((s1[0] + s2[0]) * tr * tr * falloff),
                     f32_to_u8((s1[1] + s2[1]) * tg * tg * falloff),
@@ -2971,8 +3013,20 @@ impl PreparedShader<'_> {
                 ];
                 let su2 = (atlas_uv[0] - uvs[0]) / uvs[2];
                 let sv2 = (atlas_uv[1] - uvs[1]) / uvs[3];
-                let n1 = sample_uv_f32(img, puv1[0] * uvs[2] + uvs[0], puv1[1] * uvs[3] + uvs[1], linear, false)[0];
-                let n2 = sample_uv_f32(img, puv2[0] * uvs[2] + uvs[0], puv2[1] * uvs[3] + uvs[1], linear, false)[0];
+                let n1 = sample_uv_f32(
+                    img,
+                    puv1[0] * uvs[2] + uvs[0],
+                    puv1[1] * uvs[3] + uvs[1],
+                    linear,
+                    false,
+                )[0];
+                let n2 = sample_uv_f32(
+                    img,
+                    puv2[0] * uvs[2] + uvs[0],
+                    puv2[1] * uvs[3] + uvs[1],
+                    linear,
+                    false,
+                )[0];
                 let parabola = ((su2 - 0.5) * (su2 - 0.5) * 4.0) as f32;
                 let n = ((n1 + n2) * (1.0 - sv2 as f32 * 1.25 + parabola)).clamp(0.0, 1.0);
                 let s = 0.6 * n;
@@ -3131,7 +3185,8 @@ impl PreparedShader<'_> {
                     let dy = ang.sin() * ry;
                     for step in 1..=5 {
                         let f = step as f64 * 0.2;
-                        let s = sample_uv_f32(img, atlas_uv[0] + dx * f, cy + dy * f, linear, false);
+                        let s =
+                            sample_uv_f32(img, atlas_uv[0] + dx * f, cy + dy * f, linear, false);
                         for c in 0..4 {
                             acc[c] += s[c];
                         }
@@ -3246,7 +3301,7 @@ impl PreparedShader<'_> {
                 let diff = ((*base_rad - ang_this + 3.0 * std::f64::consts::PI)
                     .rem_euclid(std::f64::consts::TAU)
                     - std::f64::consts::PI)
-                .abs();
+                    .abs();
                 if diff < 120.0_f64.to_radians() {
                     return Some([0, 0, 0, 0]);
                 }
@@ -3327,9 +3382,10 @@ impl PreparedShader<'_> {
             }
             Self::ProphecyLegend { tex, time } => {
                 let base_out = mul_rgba(base, tint);
-                let a = ((f32::from(base_out[0]) + f32::from(base_out[1]) + f32::from(base_out[2]))
-                    / (3.0 * 255.0))
-                    * 2.5;
+                let a =
+                    ((f32::from(base_out[0]) + f32::from(base_out[1]) + f32::from(base_out[2]))
+                        / (3.0 * 255.0))
+                        * 2.5;
                 if a <= 0.0 {
                     return Some([0, 0, 0, 0]);
                 }
@@ -3362,10 +3418,9 @@ impl PreparedShader<'_> {
                 let tm = time.floor();
                 let u = ((world_pos[0] + tm * speed[0]).floor().rem_euclid(*period)) / *period;
                 let v = ((world_pos[1] + tm * speed[1]).floor().rem_euclid(*period)) / *period;
-                let lum = (f32::from(base_out[0])
-                    + f32::from(base_out[1])
-                    + f32::from(base_out[2]))
-                    / (3.0 * 255.0);
+                let lum =
+                    (f32::from(base_out[0]) + f32::from(base_out[1]) + f32::from(base_out[2]))
+                        / (3.0 * 255.0);
                 let p = if let Some(t) = tex {
                     sample_uv_f32(
                         t.as_view(),
@@ -3397,7 +3452,13 @@ impl PreparedShader<'_> {
                 let dy = *center - atlas_uv[1];
                 let y_dist = dx.abs().powf(*power) * dy * *amount;
                 Some(mul_rgba(
-                    sample_uv_u8(img, atlas_uv[0], atlas_uv[1] + *sign * y_dist, linear, false),
+                    sample_uv_u8(
+                        img,
+                        atlas_uv[0],
+                        atlas_uv[1] + *sign * y_dist,
+                        linear,
+                        false,
+                    ),
                     tint,
                 ))
             }
@@ -3466,8 +3527,14 @@ impl PreparedShader<'_> {
                     f32::from(base[2]) / 255.0,
                     f32::from(base[3]) / 255.0,
                 ];
-                let rgb_idx = (frag_coord[0] + frag_coord[1] - *time).rem_euclid(3.0).floor() as f32;
-                let rgb_col = [(1.0 - rgb_idx).max(0.0), (rgb_idx % 2.0) * 0.5, (rgb_idx - 1.0).max(0.0)];
+                let rgb_idx = (frag_coord[0] + frag_coord[1] - *time)
+                    .rem_euclid(3.0)
+                    .floor() as f32;
+                let rgb_col = [
+                    (1.0 - rgb_idx).max(0.0),
+                    (rgb_idx % 2.0) * 0.5,
+                    (rgb_idx - 1.0).max(0.0),
+                ];
                 let fa = *filter_amt;
                 for c in 0..3 {
                     col[c] = col[c] * (1.0 - fa) + rgb_col[c] * fa;
@@ -3481,7 +3548,11 @@ impl PreparedShader<'_> {
                 let vx = atlas_uv[0] as f32 * (1.0 - atlas_uv[1] as f32);
                 let vy = atlas_uv[1] as f32 * (1.0 - atlas_uv[0] as f32);
                 let vig = (vx * vy * *vig_int).max(0.0);
-                let bri = if *vig_scale == 0.0 { 1.0 } else { vig.powf(*vig_scale) };
+                let bri = if *vig_scale == 0.0 {
+                    1.0
+                } else {
+                    vig.powf(*vig_scale)
+                };
                 Some(mul_rgba(
                     [
                         f32_to_u8(col[0] * bri),
@@ -3537,7 +3608,8 @@ impl PreparedShader<'_> {
                     [s[0], s[1], s[2]]
                 };
                 // Subtle noise + scanline modulation + vignette
-                let noise = (((px * 83.4827 + py * 92.2842 + time.fract()) * 1.0).cos() * 43758.5453)
+                let noise = (((px * 83.4827 + py * 92.2842 + time.fract()) * 1.0).cos()
+                    * 43758.5453)
                     .rem_euclid(1.0) as f32
                     * *noise_amount;
                 let scan_y = (py * 480.0).fract() as f32 - 0.5;
@@ -3626,10 +3698,26 @@ impl PreparedShader<'_> {
                 let mut alb = mul_rgba(sample_uv_u8(img, cu, cv, linear, true), tint);
                 if alb[3] == 0 && uu.abs() >= 0.985 {
                     let uoff = if uu > 0.0 { 0.0 } else { -0.5 };
-                    let tx = if uu > 0.0 { -1.0 / *texel_x } else { 1.0 / *texel_x };
-                    let mut cur = sample_uv_f32(img, (*rotation + uoff + tx * 2.0).rem_euclid(1.0), cv, linear, true);
+                    let tx = if uu > 0.0 {
+                        -1.0 / *texel_x
+                    } else {
+                        1.0 / *texel_x
+                    };
+                    let mut cur = sample_uv_f32(
+                        img,
+                        (*rotation + uoff + tx * 2.0).rem_euclid(1.0),
+                        cv,
+                        linear,
+                        true,
+                    );
                     for (idx, mult) in [0.0, 1.0, 2.0, 4.0, 6.0].into_iter().enumerate() {
-                        let nxt = sample_uv_f32(img, (*rotation + uoff + tx * mult).rem_euclid(1.0), cv, linear, true);
+                        let nxt = sample_uv_f32(
+                            img,
+                            (*rotation + uoff + tx * mult).rem_euclid(1.0),
+                            cv,
+                            linear,
+                            true,
+                        );
                         let m = if *face == 1 {
                             nxt[3]
                         } else if idx == 0 {
@@ -3643,7 +3731,12 @@ impl PreparedShader<'_> {
                         }
                     }
                     alb = mul_rgba(
-                        [f32_to_u8(cur[0]), f32_to_u8(cur[1]), f32_to_u8(cur[2]), f32_to_u8(cur[3])],
+                        [
+                            f32_to_u8(cur[0]),
+                            f32_to_u8(cur[1]),
+                            f32_to_u8(cur[2]),
+                            f32_to_u8(cur[3]),
+                        ],
                         tint,
                     );
                 }
@@ -3661,7 +3754,12 @@ impl PreparedShader<'_> {
                         *c *= bf;
                     }
                 }
-                Some([f32_to_u8(rgb[0]), f32_to_u8(rgb[1]), f32_to_u8(rgb[2]), alb[3]])
+                Some([
+                    f32_to_u8(rgb[0]),
+                    f32_to_u8(rgb[1]),
+                    f32_to_u8(rgb[2]),
+                    alb[3],
+                ])
             }
             Self::VideoYuv { chroma } => {
                 let yy = f32::from(base[0]) / 255.0 - 16.0 / 255.0;
@@ -3702,22 +3800,48 @@ mod tests {
         let shadow = PreparedShader::ShadowBlend {
             col: [80, 40, 120, 200],
         };
-        assert_eq!(shadow.shade_pixel(si([10, 20, 30, 0])), Some([80, 40, 120, 0]));
-        assert_eq!(shadow.shade_pixel(si([10, 20, 30, 128])), Some([80, 40, 120, 128]));
-        assert_eq!(shadow.shade_pixel(si([10, 20, 30, 255])), Some([80, 40, 120, 200]));
+        assert_eq!(
+            shadow.shade_pixel(si([10, 20, 30, 0])),
+            Some([80, 40, 120, 0])
+        );
+        assert_eq!(
+            shadow.shade_pixel(si([10, 20, 30, 128])),
+            Some([80, 40, 120, 128])
+        );
+        assert_eq!(
+            shadow.shade_pixel(si([10, 20, 30, 255])),
+            Some([80, 40, 120, 200])
+        );
 
         let full_a = PreparedShader::ForceFullAlpha;
-        assert_eq!(full_a.shade_pixel(si([50, 60, 70, 0])), Some([50, 60, 70, 0]));
-        assert_eq!(full_a.shade_pixel(si([50, 60, 70, 12])), Some([50, 60, 70, 255]));
+        assert_eq!(
+            full_a.shade_pixel(si([50, 60, 70, 0])),
+            Some([50, 60, 70, 0])
+        );
+        assert_eq!(
+            full_a.shade_pixel(si([50, 60, 70, 12])),
+            Some([50, 60, 70, 255])
+        );
 
-        let force_col = PreparedShader::ForceColour { rgb: [200, 100, 50] };
-        assert_eq!(force_col.shade_pixel(si([10, 20, 30, 255])), Some([200, 100, 50, 255]));
+        let force_col = PreparedShader::ForceColour {
+            rgb: [200, 100, 50],
+        };
+        assert_eq!(
+            force_col.shade_pixel(si([10, 20, 30, 255])),
+            Some([200, 100, 50, 255])
+        );
 
         let pal = PreparedShader::PalSwapper {
             entries: vec![([10, 20, 30, 255], [200, 210, 220, 255])],
         };
-        assert_eq!(pal.shade_pixel(si([10, 20, 30, 255])), Some([200, 210, 220, 255]));
-        assert_eq!(pal.shade_pixel(si([50, 20, 30, 255])), Some([50, 20, 30, 255]));
+        assert_eq!(
+            pal.shade_pixel(si([10, 20, 30, 255])),
+            Some([200, 210, 220, 255])
+        );
+        assert_eq!(
+            pal.shade_pixel(si([50, 20, 30, 255])),
+            Some([50, 20, 30, 255])
+        );
     }
 
     #[test]
@@ -3838,7 +3962,10 @@ mod tests {
             bottom: [10.0, 0.0],
             top: [10.0, 20.0],
         };
-        assert_eq!(cut.shade_pixel(si([255, 255, 255, 255], [5.0, 10.0])), Some([0, 0, 0, 0]));
+        assert_eq!(
+            cut.shade_pixel(si([255, 255, 255, 255], [5.0, 10.0])),
+            Some([0, 0, 0, 0])
+        );
         assert_eq!(
             cut.shade_pixel(si([255, 255, 255, 255], [15.0, 10.0])),
             Some([255, 255, 255, 255])
@@ -3894,7 +4021,11 @@ mod tests {
             base_img: None,
             linear: false,
         });
-        assert_eq!(px, Some([255, 255, 0, 0]), "ripple at rad_max must fade to alpha 0");
+        assert_eq!(
+            px,
+            Some([255, 255, 0, 0]),
+            "ripple at rad_max must fade to alpha 0"
+        );
 
         // Explicit rippleFading=0.0 still disables fading
         let u_fade = render.get_or_create_uniform(0, "rippleFading");
@@ -3959,6 +4090,10 @@ mod tests {
             base_img: Some(img),
             linear: false,
         });
-        assert_eq!(px, Some([0, 0, 0, 0]), "left side outside iExtents must stay transparent");
+        assert_eq!(
+            px,
+            Some([0, 0, 0, 0]),
+            "left side outside iExtents must stay transparent"
+        );
     }
 }

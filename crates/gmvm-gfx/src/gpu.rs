@@ -13,7 +13,9 @@ use crate::gpu_cmd::{
 };
 use crate::graphics::{Canvas, Graphics};
 use crate::render_state::TextureRef;
-use crate::shader_transpiler::{RawShaderSource, TranspiledShader, UniformType, transpile_gm_shader};
+use crate::shader_transpiler::{
+    RawShaderSource, TranspiledShader, UniformType, transpile_gm_shader,
+};
 use crate::{Error, Result};
 use bytemuck::{Pod, Zeroable};
 use std::collections::{HashMap, HashSet};
@@ -254,8 +256,8 @@ impl GpuPresenter {
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("gmvm-wgpu-device"),
             required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::downlevel_webgl2_defaults()
-                .using_resolution(adapter.limits()),
+            required_limits:
+                wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
             ..Default::default()
         }))
         .map_err(|err| Error::new(format!("wgpu request_device error: {err}")))?;
@@ -579,7 +581,14 @@ impl GpuPresenter {
         mut draw_overlay: F,
     ) -> Result<()>
     where
-        F: FnMut(&wgpu::Device, &wgpu::Queue, &mut wgpu::CommandEncoder, &wgpu::TextureView, u32, u32),
+        F: FnMut(
+            &wgpu::Device,
+            &wgpu::Queue,
+            &mut wgpu::CommandEncoder,
+            &wgpu::TextureView,
+            u32,
+            u32,
+        ),
     {
         let width = frame.width.max(1);
         let height = frame.height.max(1);
@@ -588,7 +597,11 @@ impl GpuPresenter {
         // Pre-compile any referenced custom shaders and upload any referenced textures.
         for cmd in &frame.commands {
             if let GpuCommand::Draw(batch) = cmd {
-                self.ensure_surface(batch.target_surface.max(0), batch.target_size.0.max(1), batch.target_size.1.max(1));
+                self.ensure_surface(
+                    batch.target_surface.max(0),
+                    batch.target_size.0.max(1),
+                    batch.target_size.1.max(1),
+                );
                 if batch.shader_id >= 0 {
                     self.ensure_shader(batch.shader_id, shader_sources);
                 }
@@ -598,15 +611,26 @@ impl GpuPresenter {
                 for (_, tex_ref) in &batch.extra_samplers {
                     self.ensure_texture(*tex_ref, graphics);
                 }
-            } else if let GpuCommand::Clear { target_surface, target_size, .. } = cmd {
-                self.ensure_surface((*target_surface).max(0), target_size.0.max(1), target_size.1.max(1));
+            } else if let GpuCommand::Clear {
+                target_surface,
+                target_size,
+                ..
+            } = cmd
+            {
+                self.ensure_surface(
+                    (*target_surface).max(0),
+                    target_size.0.max(1),
+                    target_size.1.max(1),
+                );
             }
         }
 
         // Pre-create pipelines for all batches.
         for cmd in &frame.commands {
             if let GpuCommand::Draw(batch) = cmd {
-                let effective_shader = if batch.shader_id >= 0 && self.compiled_shaders.contains_key(&batch.shader_id) {
+                let effective_shader = if batch.shader_id >= 0
+                    && self.compiled_shaders.contains_key(&batch.shader_id)
+                {
                     batch.shader_id
                 } else {
                     -1
@@ -697,7 +721,11 @@ impl GpuPresenter {
                         }
                         break;
                     }
-                    self.record_draw_run(&mut encoder, surf_id, &frame.commands[run_start..cmd_idx]);
+                    self.record_draw_run(
+                        &mut encoder,
+                        surf_id,
+                        &frame.commands[run_start..cmd_idx],
+                    );
                 }
             }
         }
@@ -991,7 +1019,8 @@ impl GpuPresenter {
         if matches!(tex_ref, TextureRef::Surface(_)) {
             return;
         }
-        if !matches!(tex_ref, TextureRef::DynamicSprite(_)) && self.textures.contains_key(&tex_ref) {
+        if !matches!(tex_ref, TextureRef::DynamicSprite(_)) && self.textures.contains_key(&tex_ref)
+        {
             return;
         }
         let img = match tex_ref {
@@ -1077,10 +1106,12 @@ impl GpuPresenter {
 
         // Compile WGSL inside a validation error scope so an exotic shader never panics wgpu.
         let error_scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let module = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(&raw.name),
-            source: wgpu::ShaderSource::Wgsl(transpiled.wgsl.as_str().into()),
-        });
+        let module = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(&raw.name),
+                source: wgpu::ShaderSource::Wgsl(transpiled.wgsl.as_str().into()),
+            });
         let err = pollster::block_on(error_scope.pop());
         if let Some(err) = err {
             eprintln!(
@@ -1294,7 +1325,14 @@ impl GpuPresenter {
         mut draw_overlay: F,
     ) -> Result<()>
     where
-        F: FnMut(&wgpu::Device, &wgpu::Queue, &mut wgpu::CommandEncoder, &wgpu::TextureView, u32, u32),
+        F: FnMut(
+            &wgpu::Device,
+            &wgpu::Queue,
+            &mut wgpu::CommandEncoder,
+            &wgpu::TextureView,
+            u32,
+            u32,
+        ),
     {
         if width == 0 || height == 0 {
             return Ok(());
@@ -1582,10 +1620,7 @@ fn prepare_batch_gpu_resources<'a>(
     });
     let sampler_idx = usize::from(batch.linear) + usize::from(batch.repeat) * 2;
     let sampler = &samplers[sampler_idx];
-    let base_view = batch
-        .texture
-        .and_then(resolve_tex)
-        .unwrap_or(white_view);
+    let base_view = batch.texture.and_then(resolve_tex).unwrap_or(white_view);
     let bg1 = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("gmvm-bg1"),
         layout: base_tex_bgl,
@@ -1631,11 +1666,13 @@ fn prepare_batch_gpu_resources<'a>(
         usage: wgpu::BufferUsages::VERTEX,
     });
     let ibuf = if !batch.indices.is_empty() {
-        Some(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("gmvm-ibuf"),
-            contents: bytemuck::cast_slice(&batch.indices),
-            usage: wgpu::BufferUsages::INDEX,
-        }))
+        Some(
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("gmvm-ibuf"),
+                contents: bytemuck::cast_slice(&batch.indices),
+                usage: wgpu::BufferUsages::INDEX,
+            }),
+        )
     } else {
         None
     };
@@ -1811,12 +1848,14 @@ impl GpuShaderExecutor {
     pub fn new_headless() -> Option<Self> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         for fallback in [false, true] {
-            let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::LowPower,
-                compatible_surface: None,
-                force_fallback_adapter: fallback,
-                ..Default::default()
-            })) else {
+            let Ok(adapter) =
+                pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                    power_preference: wgpu::PowerPreference::LowPower,
+                    compatible_surface: None,
+                    force_fallback_adapter: fallback,
+                    ..Default::default()
+                }))
+            else {
                 continue;
             };
             if let Ok((device, queue)) =
@@ -1872,43 +1911,33 @@ impl GpuShaderExecutor {
 
         // Upload static textures once; upload transient surface/dynamic textures per call.
         let mut transient_tex: HashMap<TextureRef, GpuCachedTexture> = HashMap::new();
-        let prepare_tex = |tr: TextureRef,
-                               static_cache: &mut HashMap<TextureRef, GpuCachedTexture>,
-                               transient: &mut HashMap<TextureRef, GpuCachedTexture>| {
-            match tr {
-                TextureRef::Surface(sid) => {
-                    if let Some(surf) = surface_lookup(sid) {
-                        let (sw, sh) = surf.dimensions();
-                        if sw > 0 && sh > 0 {
-                            transient.insert(
-                                tr,
-                                upload_rgba_texture(&self.device, &self.queue, self.draw_format, sw, sh, surf.pixels()),
-                            );
+        let prepare_tex =
+            |tr: TextureRef,
+             static_cache: &mut HashMap<TextureRef, GpuCachedTexture>,
+             transient: &mut HashMap<TextureRef, GpuCachedTexture>| {
+                match tr {
+                    TextureRef::Surface(sid) => {
+                        if let Some(surf) = surface_lookup(sid) {
+                            let (sw, sh) = surf.dimensions();
+                            if sw > 0 && sh > 0 {
+                                transient.insert(
+                                    tr,
+                                    upload_rgba_texture(
+                                        &self.device,
+                                        &self.queue,
+                                        self.draw_format,
+                                        sw,
+                                        sh,
+                                        surf.pixels(),
+                                    ),
+                                );
+                            }
                         }
                     }
-                }
-                TextureRef::DynamicSprite(did) => {
-                    if let Some(img) = graphics.dynamic_sprite_image(did) {
-                        if img.width > 0 && img.height > 0 {
-                            transient.insert(
-                                tr,
-                                upload_rgba_texture(
-                                    &self.device,
-                                    &self.queue,
-                                    self.draw_format,
-                                    img.width as u32,
-                                    img.height as u32,
-                                    img.rgba,
-                                ),
-                            );
-                        }
-                    }
-                }
-                TextureRef::Page(p) => {
-                    if !static_cache.contains_key(&tr) {
-                        if let Some(img) = graphics.page_image(p) {
+                    TextureRef::DynamicSprite(did) => {
+                        if let Some(img) = graphics.dynamic_sprite_image(did) {
                             if img.width > 0 && img.height > 0 {
-                                static_cache.insert(
+                                transient.insert(
                                     tr,
                                     upload_rgba_texture(
                                         &self.device,
@@ -1922,28 +1951,46 @@ impl GpuShaderExecutor {
                             }
                         }
                     }
-                }
-                TextureRef::PageItem(ptr) => {
-                    if !static_cache.contains_key(&tr) {
-                        if let Some(img) = graphics.page_item_image(ptr) {
-                            if img.width > 0 && img.height > 0 {
-                                static_cache.insert(
-                                    tr,
-                                    upload_rgba_texture(
-                                        &self.device,
-                                        &self.queue,
-                                        self.draw_format,
-                                        img.width as u32,
-                                        img.height as u32,
-                                        img.rgba,
-                                    ),
-                                );
+                    TextureRef::Page(p) => {
+                        if !static_cache.contains_key(&tr) {
+                            if let Some(img) = graphics.page_image(p) {
+                                if img.width > 0 && img.height > 0 {
+                                    static_cache.insert(
+                                        tr,
+                                        upload_rgba_texture(
+                                            &self.device,
+                                            &self.queue,
+                                            self.draw_format,
+                                            img.width as u32,
+                                            img.height as u32,
+                                            img.rgba,
+                                        ),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    TextureRef::PageItem(ptr) => {
+                        if !static_cache.contains_key(&tr) {
+                            if let Some(img) = graphics.page_item_image(ptr) {
+                                if img.width > 0 && img.height > 0 {
+                                    static_cache.insert(
+                                        tr,
+                                        upload_rgba_texture(
+                                            &self.device,
+                                            &self.queue,
+                                            self.draw_format,
+                                            img.width as u32,
+                                            img.height as u32,
+                                            img.rgba,
+                                        ),
+                                    );
+                                }
                             }
                         }
                     }
                 }
-            }
-        };
+            };
 
         if let Some(tr) = batch.texture {
             prepare_tex(tr, &mut self.textures, &mut transient_tex);
@@ -1952,7 +1999,11 @@ impl GpuShaderExecutor {
             prepare_tex(*tr, &mut self.textures, &mut transient_tex);
         }
 
-        let effective_shader = if batch.shader_id >= 0 { batch.shader_id } else { -1 };
+        let effective_shader = if batch.shader_id >= 0 {
+            batch.shader_id
+        } else {
+            -1
+        };
         let extra_count = if effective_shader >= 0 {
             self.compiled_shaders
                 .get(&effective_shader)
@@ -2207,10 +2258,12 @@ impl GpuShaderExecutor {
             }
         };
         let error_scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let module = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(&raw.name),
-            source: wgpu::ShaderSource::Wgsl(transpiled.wgsl.as_str().into()),
-        });
+        let module = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(&raw.name),
+                source: wgpu::ShaderSource::Wgsl(transpiled.wgsl.as_str().into()),
+            });
         if let Some(err) = pollster::block_on(error_scope.pop()) {
             eprintln!(
                 "gmvm: auto-transpiled shader `{}` WGSL validation fallback: {err}",

@@ -595,7 +595,14 @@ mod tests {
             gradient: None,
         };
         graphics
-            .draw_text_shaded(&mut canvas, "A", placement.clone(), style, [0.0, 140.0], None)
+            .draw_text_shaded(
+                &mut canvas,
+                "A",
+                placement.clone(),
+                style,
+                [0.0, 140.0],
+                None,
+            )
             .unwrap();
         let rows_with_pixels: Vec<i32> = (0..16)
             .filter(|&y| (0..32).any(|x| canvas.pixel(x, y)[3] > 0))
@@ -613,7 +620,14 @@ mod tests {
             ..placement
         };
         graphics
-            .draw_text_shaded(&mut centered, "A", centered_placement, style, [-1.0, -1.0], None)
+            .draw_text_shaded(
+                &mut centered,
+                "A",
+                centered_placement,
+                style,
+                [-1.0, -1.0],
+                None,
+            )
             .unwrap();
         let centered_rows: Vec<i32> = (0..16)
             .filter(|&y| (0..32).any(|x| centered.pixel(x, y)[3] > 0))

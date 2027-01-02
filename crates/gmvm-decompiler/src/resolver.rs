@@ -1,7 +1,7 @@
+use crate::TargetPlatform;
 use crate::assets::{AssetIndex, AssetKind};
 use crate::ast::{AssignOp, BinOp, Expr, Scope, Stmt, SwitchCase, VarRef};
 use crate::decompile::decompile_code;
-use crate::TargetPlatform;
 use gmvm_core::program::Program;
 use gmvm_core::value::FxHashMap;
 
@@ -47,7 +47,8 @@ impl ScriptParamHints {
                 continue;
             }
             let name = code.name.as_ref();
-            let is_script = name.starts_with("gml_Script_") || name.starts_with("gml_GlobalScript_");
+            let is_script =
+                name.starts_with("gml_Script_") || name.starts_with("gml_GlobalScript_");
             if !is_script {
                 continue;
             }
@@ -537,7 +538,9 @@ impl<'a> ResolverPass<'a> {
                     if name == "window_enable_borderless_fullscreen"
                         && matches!(
                             self.target,
-                            TargetPlatform::Universal | TargetPlatform::Linux | TargetPlatform::Html5
+                            TargetPlatform::Universal
+                                | TargetPlatform::Linux
+                                | TargetPlatform::Html5
                         )
                     {
                         return Stmt::Comment(
@@ -644,7 +647,10 @@ impl<'a> ResolverPass<'a> {
 
                 // On Universal / Linux targets, ensure `os_linux` shares `os_macosx` branch if not already handled
                 if is_os_type
-                    && matches!(self.target, TargetPlatform::Universal | TargetPlatform::Linux)
+                    && matches!(
+                        self.target,
+                        TargetPlatform::Universal | TargetPlatform::Linux
+                    )
                 {
                     let has_linux = cases.iter().any(|c| {
                         c.labels.iter().any(|l| {
@@ -771,12 +777,7 @@ impl<'a> ResolverPass<'a> {
         self.transform_expr_min(expr, expected, min_id)
     }
 
-    fn transform_expr_min(
-        &mut self,
-        expr: Expr,
-        expected: Option<AssetKind>,
-        min_id: i64,
-    ) -> Expr {
+    fn transform_expr_min(&mut self, expr: Expr, expected: Option<AssetKind>, min_id: i64) -> Expr {
         match expr {
             Expr::Int(v) => {
                 // First check raw room instance IDs (>= 100000)
@@ -944,9 +945,9 @@ impl<'a> ResolverPass<'a> {
             });
         // 3. `scr_script_delayed(snd_*, delay, SND_ID, ...)` -> arg 2 is Sound
         let is_delayed_snd = func == "scr_script_delayed"
-            && args.first().is_some_and(|a| {
-                matches!(a, Expr::Var(VarRef::Simple { name, .. }) if name.starts_with("snd_"))
-            });
+            && args.first().is_some_and(
+                |a| matches!(a, Expr::Var(VarRef::Simple { name, .. }) if name.starts_with("snd_")),
+            );
 
         let arg_hints: Vec<(Option<AssetKind>, bool)> = (0..args.len())
             .map(|idx| {
@@ -1024,18 +1025,9 @@ fn expected_kind_for_varref_static(v: &VarRef) -> Option<(AssetKind, i64)> {
 /// mis-resolved as asset IDs.
 fn expected_kind_for_var_name_static(name: &str) -> Option<(AssetKind, i64)> {
     match name {
-        "sprite_index"
-        | "mask_index"
-        | "hurtsprite"
-        | "idlesprite"
-        | "sparedsprite"
-        | "actsprite"
-        | "defeatsprite" => Some((AssetKind::Sprite, 1)),
-        "object_index"
-        | "targetObject"
-        | "remTargetObject"
-        | "childBullet"
-        | "bulletObject"
+        "sprite_index" | "mask_index" | "hurtsprite" | "idlesprite" | "sparedsprite"
+        | "actsprite" | "defeatsprite" => Some((AssetKind::Sprite, 1)),
+        "object_index" | "targetObject" | "remTargetObject" | "childBullet" | "bulletObject"
         | "collisionObject" => Some((AssetKind::Object, 1)),
         // Common object-holder local/instance vars (threshold >= 10 avoids small state flags 0..9)
         "controller" | "_sbw" | "street" | "creator" | "bucket" | "animator" => {
@@ -1057,20 +1049,20 @@ fn hint_from_expr_static(expr: &Expr) -> Option<(AssetKind, i64)> {
 /// Resolves asset hints for calls whose argument types depend on a leading command string
 /// (such as DELTARUNE's `c_cmd("soundplay", sid, ...)` / `c_cmd_x("jumpsprite", ...)`),
 /// falling back to `call_arg_asset_hint`.
-fn call_arg_asset_hint_with_args(func: &str, args: &[Expr], idx: usize) -> (Option<AssetKind>, bool) {
+fn call_arg_asset_hint_with_args(
+    func: &str,
+    args: &[Expr],
+    idx: usize,
+) -> (Option<AssetKind>, bool) {
     if matches!(func, "c_cmd" | "c_cmd_x") {
         if let Some(Expr::String(cmd)) = args.first() {
             let hit = match (cmd.as_str(), idx) {
                 ("soundplay", 1) => Some((AssetKind::Sound, true)),
                 ("sprite", 1) => Some((AssetKind::Sprite, true)),
-                ("tenna", 2)
-                    if matches!(args.get(1), Some(Expr::String(sub)) if sub == "sprite") =>
-                {
+                ("tenna", 2) if matches!(args.get(1), Some(Expr::String(sub)) if sub == "sprite") => {
                     Some((AssetKind::Sprite, true))
                 }
-                ("msgcmd", 2)
-                    if matches!(args.get(1), Some(Expr::String(sub)) if sub == "sprite") =>
-                {
+                ("msgcmd", 2) if matches!(args.get(1), Some(Expr::String(sub)) if sub == "sprite") => {
                     Some((AssetKind::Sprite, true))
                 }
                 ("jumpsprite", 5 | 6) => Some((AssetKind::Sprite, false)),
@@ -1117,12 +1109,8 @@ fn call_arg_asset_hint(func: &str, idx: usize) -> (Option<AssetKind>, bool) {
         ) => (Some(AssetKind::Object), false),
         ("c_delaywalktoobject", 1) => (Some(AssetKind::Object), false),
         (
-            "instance_create"
-            | "c_instance"
-            | "place_meeting"
-            | "instance_place"
-            | "position_meeting"
-            | "instance_position",
+            "instance_create" | "c_instance" | "place_meeting" | "instance_place"
+            | "position_meeting" | "instance_position",
             2,
         ) => (Some(AssetKind::Object), false),
         ("instance_create_depth" | "instance_create_layer", 3) => (Some(AssetKind::Object), true),
@@ -1161,9 +1149,7 @@ fn call_arg_asset_hint(func: &str, idx: usize) -> (Option<AssetKind>, bool) {
         ("c_sel_sprite" | "c_sel_spriteimage" | "c_sel_spritenext", 1) => {
             (Some(AssetKind::Sprite), true)
         }
-        ("c_actorsetsprites", 1..=4) | ("c_jump_sprite", 4 | 5) => {
-            (Some(AssetKind::Sprite), false)
-        }
+        ("c_actorsetsprites", 1..=4) | ("c_jump_sprite", 4 | 5) => (Some(AssetKind::Sprite), false),
 
         // Sound arguments
         (
@@ -1219,9 +1205,13 @@ fn call_arg_asset_hint(func: &str, idx: usize) -> (Option<AssetKind>, bool) {
         }
 
         // Animation Curve arguments
-        ("animcurve_get" | "animcurve_exists" | "animcurve_get_channel" | "animcurve_get_channel_index", 0) => {
-            (Some(AssetKind::AnimCurve), true)
-        }
+        (
+            "animcurve_get"
+            | "animcurve_exists"
+            | "animcurve_get_channel"
+            | "animcurve_get_channel_index",
+            0,
+        ) => (Some(AssetKind::AnimCurve), true),
 
         _ => (None, false),
     }

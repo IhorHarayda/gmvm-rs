@@ -107,7 +107,6 @@ impl Default for Camera {
     }
 }
 
-
 pub use crate::video::VideoState;
 
 #[derive(Clone, Debug)]
@@ -555,7 +554,12 @@ impl RenderState {
         self.surfaces.remove(&id);
     }
 
-    pub fn ensure_video_surface(&mut self, current_id: i32, width: u32, height: u32) -> Option<(i32, *mut Canvas)> {
+    pub fn ensure_video_surface(
+        &mut self,
+        current_id: i32,
+        width: u32,
+        height: u32,
+    ) -> Option<(i32, *mut Canvas)> {
         if current_id >= 0 {
             if let Some(surf) = self.surfaces.get(&current_id) {
                 if surf.dimensions() == (width, height) {
@@ -565,16 +569,16 @@ impl RenderState {
                         .map(|c| (current_id, c as *mut Canvas));
                 }
             }
-            let _ = self.resize_surface(current_id, width as i32, height as i32).ok()?;
+            let _ = self
+                .resize_surface(current_id, width as i32, height as i32)
+                .ok()?;
             return self
                 .surfaces
                 .get_mut(&current_id)
                 .map(|c| (current_id, c as *mut Canvas));
         }
         let id = self.create_surface(width as i32, height as i32).ok()?;
-        self.surfaces
-            .get_mut(&id)
-            .map(|c| (id, c as *mut Canvas))
+        self.surfaces.get_mut(&id).map(|c| (id, c as *mut Canvas))
     }
 
     pub fn surface_draw(

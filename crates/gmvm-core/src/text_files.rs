@@ -1,9 +1,9 @@
 use crate::{Error, Result};
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Write};
-use std::path::Path;
 #[cfg(target_arch = "wasm32")]
 use std::io::Cursor;
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
 #[cfg(target_arch = "wasm32")]
 use std::path::PathBuf;
 
@@ -52,9 +52,8 @@ impl TextFiles {
         };
         #[cfg(target_arch = "wasm32")]
         let file: std::io::Result<TextFile> = match mode {
-            "read" => {
-                crate::vfs::read(path).map(|bytes| TextFile::Read(BufReader::new(Cursor::new(bytes))))
-            }
+            "read" => crate::vfs::read(path)
+                .map(|bytes| TextFile::Read(BufReader::new(Cursor::new(bytes)))),
             "write" => Ok(TextFile::Write {
                 path: path.to_path_buf(),
                 buffer: Vec::new(),

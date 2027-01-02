@@ -200,7 +200,10 @@ pub fn find_archive_in_dir(dir: &Path) -> Option<PathBuf> {
 }
 
 /// Resolve a `.gmpk` archive into a cached playable directory if needed, then spawn `gmvm play`.
-pub fn launch_game(target: &RecentGame, settings: &UiSettings) -> Result<(std::process::Child, String), String> {
+pub fn launch_game(
+    target: &RecentGame,
+    settings: &UiSettings,
+) -> Result<(std::process::Child, String), String> {
     let play_target: PathBuf = match target.kind {
         GameSourceKind::Gmpk => {
             let cache_dir = std::env::temp_dir()
@@ -278,9 +281,18 @@ mod tests {
         let gmpk = tmp.join("deltarune.gmpk");
         fs::write(&gmpk, b"GMPK").unwrap();
 
-        assert_eq!(detect_game_source(&data_win).unwrap().kind, GameSourceKind::DataWin);
-        assert_eq!(detect_game_source(&gmpk).unwrap().kind, GameSourceKind::Gmpk);
-        assert_eq!(detect_game_source(&tmp).unwrap().kind, GameSourceKind::Folder);
+        assert_eq!(
+            detect_game_source(&data_win).unwrap().kind,
+            GameSourceKind::DataWin
+        );
+        assert_eq!(
+            detect_game_source(&gmpk).unwrap().kind,
+            GameSourceKind::Gmpk
+        );
+        assert_eq!(
+            detect_game_source(&tmp).unwrap().kind,
+            GameSourceKind::Folder
+        );
 
         let _ = fs::remove_dir_all(&tmp);
     }

@@ -1,6 +1,4 @@
-use crate::ast::{
-    AccessorKind, BinOp, Expr, Scope, Stmt, SwitchCase, UnaryOp, VarRef,
-};
+use crate::ast::{AccessorKind, BinOp, Expr, Scope, Stmt, SwitchCase, UnaryOp, VarRef};
 use std::fmt::Write;
 
 /// Render a list of GML AST statements into clean, formatted GameMaker LTS 2026 source code.
@@ -301,7 +299,8 @@ impl<'a> Printer<'a> {
         match v {
             VarRef::Simple { scope, name } => match scope {
                 Scope::Implicit | Scope::Local | Scope::Static | Scope::Arg | Scope::Builtin => {
-                    self.out.push_str(name.strip_prefix("gml_Script_").unwrap_or(name));
+                    self.out
+                        .push_str(name.strip_prefix("gml_Script_").unwrap_or(name));
                 }
                 Scope::SelfScope => {
                     let _ = write!(self.out, "self.{name}");
@@ -414,10 +413,7 @@ impl<'a> Printer<'a> {
                     UnaryOp::BitNot => "~",
                 };
                 self.out.push_str(sym);
-                let wrap = matches!(
-                    expr.as_ref(),
-                    Expr::Binary { .. } | Expr::Ternary { .. }
-                );
+                let wrap = matches!(expr.as_ref(), Expr::Binary { .. } | Expr::Ternary { .. });
                 if wrap {
                     self.out.push('(');
                     self.print_expr(expr, 0);

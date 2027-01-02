@@ -8,9 +8,7 @@ use std::thread;
 
 use egui::{ProgressBar, RichText, TextEdit, Ui};
 use gmvm_decompiler::{DecompileOptions, TargetPlatform, decompile_file};
-use gmvm_tools::gmpk::{
-    DEFAULT_CHUNK_SIZE, GmpkCodecMode, GmpkStreamReader, pack_gmpk_archive,
-};
+use gmvm_tools::gmpk::{DEFAULT_CHUNK_SIZE, GmpkCodecMode, GmpkStreamReader, pack_gmpk_archive};
 use gmvm_tools::pack::pack_game_dir;
 use gmvm_tools::saves::{
     OverwritePolicy, default_save_base_dir, list_game_folders, pc_dir_to_web_json, web_json_to_pc,
@@ -21,8 +19,7 @@ use crate::i18n::Strings;
 use crate::motion::TabTransition;
 use crate::theme::{
     M3Colors, m3_card, m3_chip, m3_filled_button, m3_outlined_button, m3_section_title,
-    m3_sliding_tabs, m3_text_field,
-    m3_tonal_button,
+    m3_sliding_tabs, m3_text_field, m3_tonal_button,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -175,11 +172,11 @@ impl ToolsPanelState {
         m3_card(ui, |ui| {
             ui.multiply_opacity(tab_alpha);
             match self.active_tab {
-            ToolTab::Gmpk => self.ui_gmpk(ui, s, running),
-            ToolTab::Decompiler => self.ui_decompiler(ui, s, running),
-            ToolTab::Saves => self.ui_saves(ui, s, running),
-            ToolTab::Serve => self.ui_serve(ui, s),
-            ToolTab::PackZip => self.ui_pack_zip(ui, s, running),
+                ToolTab::Gmpk => self.ui_gmpk(ui, s, running),
+                ToolTab::Decompiler => self.ui_decompiler(ui, s, running),
+                ToolTab::Saves => self.ui_saves(ui, s, running),
+                ToolTab::Serve => self.ui_serve(ui, s),
+                ToolTab::PackZip => self.ui_pack_zip(ui, s, running),
             }
         });
 
@@ -270,7 +267,15 @@ impl ToolsPanelState {
 
         match self.gmpk_mode {
             GmpkMode::Pack => {
-                path_row(ui, s.gmpk_input_dir, &mut self.gmpk_input_dir, s.browse_btn, true, false, &[]);
+                path_row(
+                    ui,
+                    s.gmpk_input_dir,
+                    &mut self.gmpk_input_dir,
+                    s.browse_btn,
+                    true,
+                    false,
+                    &[],
+                );
                 path_row(
                     ui,
                     s.gmpk_archive_path,
@@ -394,48 +399,48 @@ impl ToolsPanelState {
                         Err(e) => Self::append_log(&prog, format!("GMPK error: {e}")),
                     }
                 }
-                GmpkMode::Inspect => match GmpkStreamReader::open(&arch, 16)
-                    .and_then(|r| r.inspect())
-                {
-                    Ok(info) => {
-                        let mut msg = format!(
-                            "GMPK v{} | {} files | {} unique chunks ({} refs) | chunk {} KiB\nRaw: {:.2} MiB | Packed: {:.2} MiB",
-                            info.version,
-                            info.entry_count,
-                            info.unique_chunks,
-                            info.total_chunk_refs,
-                            info.chunk_size / 1024,
-                            info.raw_bytes as f64 / 1_048_576.0,
-                            info.packed_bytes as f64 / 1_048_576.0
-                        );
-                        for ent in info.entries.iter().take(25) {
-                            msg.push_str(&format!(
-                                "\n  • {} ({:.1} KiB)",
-                                ent.path,
-                                ent.uncompressed_size as f64 / 1024.0
-                            ));
+                GmpkMode::Inspect => {
+                    match GmpkStreamReader::open(&arch, 16).and_then(|r| r.inspect()) {
+                        Ok(info) => {
+                            let mut msg = format!(
+                                "GMPK v{} | {} files | {} unique chunks ({} refs) | chunk {} KiB\nRaw: {:.2} MiB | Packed: {:.2} MiB",
+                                info.version,
+                                info.entry_count,
+                                info.unique_chunks,
+                                info.total_chunk_refs,
+                                info.chunk_size / 1024,
+                                info.raw_bytes as f64 / 1_048_576.0,
+                                info.packed_bytes as f64 / 1_048_576.0
+                            );
+                            for ent in info.entries.iter().take(25) {
+                                msg.push_str(&format!(
+                                    "\n  • {} ({:.1} KiB)",
+                                    ent.path,
+                                    ent.uncompressed_size as f64 / 1024.0
+                                ));
+                            }
+                            if info.entries.len() > 25 {
+                                msg.push_str(&format!("\n  ... +{} more", info.entries.len() - 25));
+                            }
+                            Self::append_log(&prog, msg);
                         }
-                        if info.entries.len() > 25 {
-                            msg.push_str(&format!("\n  ... +{} more", info.entries.len() - 25));
-                        }
-                        Self::append_log(&prog, msg);
+                        Err(e) => Self::append_log(&prog, format!("Inspect error: {e}")),
                     }
-                    Err(e) => Self::append_log(&prog, format!("Inspect error: {e}")),
-                },
-                GmpkMode::Verify => match GmpkStreamReader::open(&arch, 16)
-                    .and_then(|mut r| r.verify())
-                {
-                    Ok(v) => Self::append_log(
-                        &prog,
-                        format!(
-                            "GMPK OK: verified {} files ({:.2} MiB) in {:.2}s",
-                            v.files_verified,
-                            v.bytes_verified as f64 / 1_048_576.0,
-                            v.elapsed_secs
+                }
+                GmpkMode::Verify => {
+                    match GmpkStreamReader::open(&arch, 16).and_then(|mut r| r.verify()) {
+                        Ok(v) => Self::append_log(
+                            &prog,
+                            format!(
+                                "GMPK OK: verified {} files ({:.2} MiB) in {:.2}s",
+                                v.files_verified,
+                                v.bytes_verified as f64 / 1_048_576.0,
+                                v.elapsed_secs
+                            ),
                         ),
-                    ),
-                    Err(e) => Self::append_log(&prog, format!("Verify FAILED: {e}")),
-                },
+                        Err(e) => Self::append_log(&prog, format!("Verify FAILED: {e}")),
+                    }
+                }
                 GmpkMode::Extract => match GmpkStreamReader::open(&arch, 16)
                     .and_then(|mut r| r.extract_all(&out_dir))
                 {
@@ -463,7 +468,15 @@ impl ToolsPanelState {
             false,
             &["win", "unx", "ios", "droid"],
         );
-        path_row(ui, s.dec_output_label, &mut self.dec_output, s.browse_btn, true, false, &[]);
+        path_row(
+            ui,
+            s.dec_output_label,
+            &mut self.dec_output,
+            s.browse_btn,
+            true,
+            false,
+            &[],
+        );
         ui.horizontal(|ui| {
             ui.label(s.dec_target_label);
             for (idx, name) in [(0, "universal"), (1, "html5"), (2, "linux")] {
@@ -472,7 +485,15 @@ impl ToolsPanelState {
                 }
             }
         });
-        path_row(ui, s.dec_mus_label, &mut self.dec_mus, s.browse_btn, true, false, &[]);
+        path_row(
+            ui,
+            s.dec_mus_label,
+            &mut self.dec_mus,
+            s.browse_btn,
+            true,
+            false,
+            &[],
+        );
         ui.horizontal(|ui| {
             ui.label(s.dec_name_label);
             m3_text_field(ui, &mut self.dec_name, 220.0);
@@ -613,7 +634,12 @@ impl ToolsPanelState {
                                 } else {
                                     output
                                 };
-                                pc_dir_to_web_json(Some(&src_dir), Some(&out_json), game.as_deref(), policy)
+                                pc_dir_to_web_json(
+                                    Some(&src_dir),
+                                    Some(&out_json),
+                                    game.as_deref(),
+                                    policy,
+                                )
                             })
                         } else {
                             let out_dir = if output.as_os_str().is_empty() {
@@ -664,7 +690,15 @@ impl ToolsPanelState {
     }
 
     fn ui_serve(&mut self, ui: &mut Ui, s: &Strings) {
-        path_row(ui, s.srv_game_label, &mut self.srv_game, s.browse_btn, true, false, &[]);
+        path_row(
+            ui,
+            s.srv_game_label,
+            &mut self.srv_game,
+            s.browse_btn,
+            true,
+            false,
+            &[],
+        );
         ui.horizontal(|ui| {
             ui.label(s.srv_host_label);
             m3_text_field(ui, &mut self.srv_host, 130.0);
@@ -703,7 +737,15 @@ impl ToolsPanelState {
     }
 
     fn ui_pack_zip(&mut self, ui: &mut Ui, s: &Strings, running: bool) {
-        path_row(ui, s.zip_input_label, &mut self.zip_input, s.browse_btn, true, false, &[]);
+        path_row(
+            ui,
+            s.zip_input_label,
+            &mut self.zip_input,
+            s.browse_btn,
+            true,
+            false,
+            &[],
+        );
         path_row(
             ui,
             s.zip_output_label,
@@ -757,7 +799,11 @@ fn path_row(
     save_dialog: bool,
     extensions: &[&str],
 ) {
-    ui.label(RichText::new(label).size(12.5).color(M3Colors::on_surface_variant()));
+    ui.label(
+        RichText::new(label)
+            .size(12.5)
+            .color(M3Colors::on_surface_variant()),
+    );
     ui.allocate_ui_with_layout(
         egui::Vec2::new(ui.available_width(), 36.0),
         egui::Layout::left_to_right(egui::Align::Center),
@@ -765,13 +811,13 @@ fn path_row(
             let avail = (ui.available_width() - 104.0).max(120.0);
             m3_text_field(ui, value, avail);
             if m3_outlined_button(ui, browse_label).clicked() {
-            let picked = if pick_folder {
-                crate::file_dialog::pick_folder()
-            } else if save_dialog {
-                crate::file_dialog::save_file("Archive", extensions)
-            } else {
-                crate::file_dialog::pick_file("Supported", extensions)
-            };
+                let picked = if pick_folder {
+                    crate::file_dialog::pick_folder()
+                } else if save_dialog {
+                    crate::file_dialog::save_file("Archive", extensions)
+                } else {
+                    crate::file_dialog::pick_file("Supported", extensions)
+                };
                 if let Some(p) = picked {
                     *value = p.display().to_string();
                 }

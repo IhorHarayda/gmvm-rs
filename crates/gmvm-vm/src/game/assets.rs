@@ -19,7 +19,11 @@ impl PathAsset {
         }
         let steps = 1usize << self.precision.clamp(1, 6);
         let mid = |a: [f64; 3], b: [f64; 3]| -> [f64; 3] {
-            [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5]
+            [
+                (a[0] + b[0]) * 0.5,
+                (a[1] + b[1]) * 0.5,
+                (a[2] + b[2]) * 0.5,
+            ]
         };
         let quad = |a: [f64; 3], ctrl: [f64; 3], c: [f64; 3], t: f64| -> [f64; 3] {
             let u = 1.0 - t;
@@ -97,7 +101,11 @@ impl PathAsset {
         }
         let target = pos.clamp(0.0, 1.0) * total;
         let mut acc = 0.0;
-        let seg_count = if self.closed { pts.len() } else { pts.len() - 1 };
+        let seg_count = if self.closed {
+            pts.len()
+        } else {
+            pts.len() - 1
+        };
         for i in 0..seg_count {
             let a = pts[i];
             let b = pts[(i + 1) % pts.len()];
@@ -108,7 +116,11 @@ impl PathAsset {
             }
             acc += seg;
         }
-        let last = if self.closed { pts[0] } else { pts[pts.len() - 1] };
+        let last = if self.closed {
+            pts[0]
+        } else {
+            pts[pts.len() - 1]
+        };
         [last[0], last[1]]
     }
 
@@ -425,15 +437,14 @@ fn read_anim_curves(archive: &Archive<'_>, info: &GameInfo) -> Result<Vec<Option
                 points,
             });
         }
-        curves.push(Some(AnimCurve {
-            name,
-            channels,
-        }));
+        curves.push(Some(AnimCurve { name, channels }));
     }
     Ok(curves)
 }
 
-pub(super) fn precompute_object_tables(objects: &mut [Object]) -> (FxHashMap<(u32, u32), Vec<usize>>, bool) {
+pub(super) fn precompute_object_tables(
+    objects: &mut [Object],
+) -> (FxHashMap<(u32, u32), Vec<usize>>, bool) {
     let count = objects.len();
     let parents: Vec<i32> = objects.iter().map(|o| o.parent).collect();
     // Build ancestor chains

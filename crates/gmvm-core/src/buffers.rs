@@ -21,7 +21,11 @@ pub struct Buffer {
 impl Buffers {
     pub fn create(&mut self, size: usize, mode: i32, alignment: usize) -> Result<i32> {
         let alignment = alignment.max(1);
-        if size > MAX_BUFFER_SIZE || !(0..=3).contains(&mode) || !alignment.is_power_of_two() || alignment > 1024 {
+        if size > MAX_BUFFER_SIZE
+            || !(0..=3).contains(&mode)
+            || !alignment.is_power_of_two()
+            || alignment > 1024
+        {
             return Err(Error::new(
                 "invalid GameMaker buffer size, type or alignment",
             ));

@@ -170,8 +170,8 @@ pub fn pack_game_dir(input_dir: &Path, output_zip: &Path) -> Result<PackReport> 
 
     let cd_size = u32::try_from(central_dir.len())
         .map_err(|_| Error::new("ZIP central directory too large"))?;
-    let entry_count = u16::try_from(files.len())
-        .map_err(|_| Error::new("too many files for standard ZIP"))?;
+    let entry_count =
+        u16::try_from(files.len()).map_err(|_| Error::new("too many files for standard ZIP"))?;
 
     writer.write_all(&central_dir)?;
 

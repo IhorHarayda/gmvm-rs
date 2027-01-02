@@ -13,8 +13,8 @@ use egui::{
     Context, DroppedFile, Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput,
     Rect, Vec2, ViewportCommand, ViewportId,
 };
-use gmvm_core::{Error, Result};
 use glow::HasContext;
+use gmvm_core::{Error, Result};
 use sdl2::event::{Event as SdlEvent, WindowEvent};
 use sdl2::keyboard::{Keycode, Mod};
 use sdl2::mouse::MouseButton;
@@ -114,7 +114,11 @@ where
     while running {
         let (w, h) = window.size();
         let (dw, dh) = window.drawable_size();
-        let ppp = if w > 0 { (dw as f32 / w as f32).max(1.0) } else { 1.0 };
+        let ppp = if w > 0 {
+            (dw as f32 / w as f32).max(1.0)
+        } else {
+            1.0
+        };
 
         raw_input.time = Some(start.elapsed().as_secs_f64());
         raw_input.screen_rect = Some(Rect::from_min_size(
@@ -252,12 +256,7 @@ where
             gl.clear_color(cr, cg, cb, ca);
             gl.clear(glow::COLOR_BUFFER_BIT);
         }
-        painter.paint_and_update_textures(
-            [dw, dh],
-            ppp,
-            &primitives,
-            &full_output.textures_delta,
-        );
+        painter.paint_and_update_textures([dw, dh], ppp, &primitives, &full_output.textures_delta);
         window.gl_swap_window();
     }
 

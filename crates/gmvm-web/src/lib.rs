@@ -234,7 +234,8 @@ impl WebVm {
     }
 
     pub fn push_video_frame(&mut self, width: u32, height: u32, position_ms: f64, rgba: &[u8]) {
-        self.vm.web_push_video_frame(width, height, position_ms, rgba);
+        self.vm
+            .web_push_video_frame(width, height, position_ms, rgba);
     }
 
     pub fn push_video_ended(&mut self) {

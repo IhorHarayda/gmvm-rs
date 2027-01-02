@@ -14,7 +14,8 @@ impl Vm {
         let get = |index: usize| args.get(index).cloned().unwrap_or_default();
         let num = |index: usize| args.get(index).map(Value::real).unwrap_or_default();
         let integer = |index: usize| args.get(index).map(Value::id).unwrap_or_default();
-        let selector_arg = |index: usize| args.get(index).and_then(Value::selector_id).unwrap_or(-4);
+        let selector_arg =
+            |index: usize| args.get(index).and_then(Value::selector_id).unwrap_or(-4);
         let yes = |index: usize| args.get(index).is_some_and(Value::truth);
         let text = |index: usize| get(index).to_string();
         let id = match context.this {
@@ -69,18 +70,20 @@ impl Vm {
             | "texture_get_texel_height"
             | "texture_get_width"
             | "texture_get_height" => {
-                let (sw, sh, tw, th) =
-                    if let Some(tex) = self.world.render.resolve_texture(integer(0)) {
-                        let surf_dims = match tex {
-                            TextureRef::Surface(id) => {
-                                self.world.surface(id).map(|s| s.dimensions())
-                            }
-                            _ => None,
-                        };
-                        self.world.assets.graphics.texture_dimensions(tex, surf_dims)
-                    } else {
-                        (0.0, 0.0, 1.0, 1.0)
+                let (sw, sh, tw, th) = if let Some(tex) =
+                    self.world.render.resolve_texture(integer(0))
+                {
+                    let surf_dims = match tex {
+                        TextureRef::Surface(id) => self.world.surface(id).map(|s| s.dimensions()),
+                        _ => None,
                     };
+                    self.world
+                        .assets
+                        .graphics
+                        .texture_dimensions(tex, surf_dims)
+                } else {
+                    (0.0, 0.0, 1.0, 1.0)
+                };
                 Real(match name {
                     "texture_get_texel_width" => 1.0 / tw.max(1.0),
                     "texture_get_texel_height" => 1.0 / th.max(1.0),
@@ -123,9 +126,7 @@ impl Vm {
                 }
                 Undefined
             }
-            "draw_vertex_texture"
-            | "draw_vertex_texture_color"
-            | "draw_vertex_texture_colour" => {
+            "draw_vertex_texture" | "draw_vertex_texture_color" | "draw_vertex_texture_colour" => {
                 let color = if name == "draw_vertex_texture" {
                     self.world.color.rgba(self.world.alpha)
                 } else {
@@ -172,7 +173,11 @@ impl Vm {
             }
             "vertex_position" | "vertex_position_3d" => {
                 let buf_id = integer(0);
-                let z = if name == "vertex_position_3d" { num(3) } else { 0.0 };
+                let z = if name == "vertex_position_3d" {
+                    num(3)
+                } else {
+                    0.0
+                };
                 if let Some(buf) = self.world.render.buffers.get_mut(&buf_id) {
                     buf.pending_pos = [num(1), num(2), z];
                 }
@@ -217,10 +222,7 @@ impl Vm {
                 self.world.render.vertex_push_attr(buf_id);
                 Undefined
             }
-            "vertex_float1"
-            | "vertex_float2"
-            | "vertex_float3"
-            | "vertex_float4"
+            "vertex_float1" | "vertex_float2" | "vertex_float3" | "vertex_float4"
             | "vertex_ubyte4" => {
                 self.world.render.vertex_push_attr(integer(0));
                 Undefined
@@ -245,16 +247,24 @@ impl Vm {
                             .map(|mut v| {
                                 let [x, y, z] = v.position;
                                 v.position = [
-                                    x * world_mat[0] + y * world_mat[4] + z * world_mat[8] + world_mat[12],
-                                    x * world_mat[1] + y * world_mat[5] + z * world_mat[9] + world_mat[13],
-                                    x * world_mat[2] + y * world_mat[6] + z * world_mat[10] + world_mat[14],
+                                    x * world_mat[0]
+                                        + y * world_mat[4]
+                                        + z * world_mat[8]
+                                        + world_mat[12],
+                                    x * world_mat[1]
+                                        + y * world_mat[5]
+                                        + z * world_mat[9]
+                                        + world_mat[13],
+                                    x * world_mat[2]
+                                        + y * world_mat[6]
+                                        + z * world_mat[10]
+                                        + world_mat[14],
                                 ];
                                 v
                             })
                             .collect()
                     };
-                    self.world
-                        .draw_primitives(kind, &transformed, tex, false)?;
+                    self.world.draw_primitives(kind, &transformed, tex, false)?;
                 }
                 Undefined
             }
@@ -298,12 +308,16 @@ impl Vm {
             "draw_tilemap" => {
                 let target = integer(0);
                 let at = [num(1), num(2)];
-                let map = self.world.layers.iter().find_map(|layer| match &layer.data {
-                    LayerData::TileMap(m) if layer.id == target || m.element_id == target => {
-                        Some(m.clone())
-                    }
-                    _ => None,
-                });
+                let map = self
+                    .world
+                    .layers
+                    .iter()
+                    .find_map(|layer| match &layer.data {
+                        LayerData::TileMap(m) if layer.id == target || m.element_id == target => {
+                            Some(m.clone())
+                        }
+                        _ => None,
+                    });
                 if let Some(map) = map {
                     let step = self.world.ticks;
                     let fps = self.world.fps;
@@ -352,8 +366,7 @@ impl Vm {
                             + yborder;
                         if let Some(part) = crate::graphics::page_region(page, [sx, sy, w, h]) {
                             let image = graphics.texture_image_view(part.texture)?;
-                            let mut draw =
-                                default_sprite_draw([at[0] + w * 0.5, at[1] + h * 0.5]);
+                            let mut draw = default_sprite_draw([at[0] + w * 0.5, at[1] + h * 0.5]);
                             draw.id = tileset;
                             draw.blend = color;
                             draw.alpha = alpha;
@@ -366,7 +379,13 @@ impl Vm {
                             if bits & (1 << 30) != 0 {
                                 draw.angle = -90.0;
                             }
-                            canvas.blit_with_shader(image, &part, &draw, [w * 0.5, h * 0.5], shader);
+                            canvas.blit_with_shader(
+                                image,
+                                &part,
+                                &draw,
+                                [w * 0.5, h * 0.5],
+                                shader,
+                            );
                         }
                         Ok(())
                     })?;
@@ -501,7 +520,11 @@ impl Vm {
                         let mut buf = Vec::new();
                         let ok = if name == "screen_save_part" {
                             frame
-                                .crop([integer(1), integer(2), integer(3), integer(4)], false, false)
+                                .crop(
+                                    [integer(1), integer(2), integer(3), integer(4)],
+                                    false,
+                                    false,
+                                )
                                 .and_then(|cropped| cropped.write_png(&mut buf))
                                 .is_ok()
                         } else {
@@ -627,7 +650,11 @@ impl Vm {
                         let mut buf = Vec::new();
                         let ok = if name == "surface_save_part" {
                             surface
-                                .crop([integer(2), integer(3), integer(4), integer(5)], false, false)
+                                .crop(
+                                    [integer(2), integer(3), integer(4), integer(5)],
+                                    false,
+                                    false,
+                                )
                                 .and_then(|cropped| cropped.write_png(&mut buf))
                                 .is_ok()
                         } else {
@@ -821,13 +848,8 @@ impl Vm {
                 Undefined
             }
             "sprite_duplicate" => Int(self.world.assets.graphics.duplicate_sprite(integer(0))?),
-            "font_get_name"
-            | "font_get_fontname"
-            | "font_get_size"
-            | "font_get_bold"
-            | "font_get_italic"
-            | "font_get_first"
-            | "font_get_last" => {
+            "font_get_name" | "font_get_fontname" | "font_get_size" | "font_get_bold"
+            | "font_get_italic" | "font_get_first" | "font_get_last" => {
                 let font = self
                     .world
                     .assets
@@ -880,10 +902,22 @@ impl Vm {
                 let (w, h, zn, zf) = (num(0), num(1), num(2), num(3));
                 let dz = (zf - zn).max(f64::EPSILON);
                 let m = [
-                    2.0 / w.max(f64::EPSILON), 0.0, 0.0, 0.0,
-                    0.0, 2.0 / h.max(f64::EPSILON), 0.0, 0.0,
-                    0.0, 0.0, 1.0 / dz, 0.0,
-                    0.0, 0.0, -zn / dz, 1.0,
+                    2.0 / w.max(f64::EPSILON),
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    2.0 / h.max(f64::EPSILON),
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0 / dz,
+                    0.0,
+                    0.0,
+                    0.0,
+                    -zn / dz,
+                    1.0,
                 ];
                 Value::array(m.into_iter().map(Real).collect())
             }
@@ -891,10 +925,22 @@ impl Vm {
                 let (w, h, zn, zf) = (num(0), num(1), num(2), num(3));
                 let dz = (zf - zn).max(f64::EPSILON);
                 let m = [
-                    2.0 * zn / w.max(f64::EPSILON), 0.0, 0.0, 0.0,
-                    0.0, 2.0 * zn / h.max(f64::EPSILON), 0.0, 0.0,
-                    0.0, 0.0, zf / dz, 1.0,
-                    0.0, 0.0, -zn * zf / dz, 0.0,
+                    2.0 * zn / w.max(f64::EPSILON),
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    2.0 * zn / h.max(f64::EPSILON),
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    zf / dz,
+                    1.0,
+                    0.0,
+                    0.0,
+                    -zn * zf / dz,
+                    0.0,
                 ];
                 Value::array(m.into_iter().map(Real).collect())
             }
@@ -904,16 +950,33 @@ impl Vm {
                 let xs = ys / aspect.max(f64::EPSILON);
                 let dz = (zf - zn).max(f64::EPSILON);
                 let m = [
-                    xs, 0.0, 0.0, 0.0,
-                    0.0, ys, 0.0, 0.0,
-                    0.0, 0.0, zf / dz, 1.0,
-                    0.0, 0.0, -zn * zf / dz, 0.0,
+                    xs,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    ys,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    zf / dz,
+                    1.0,
+                    0.0,
+                    0.0,
+                    -zn * zf / dz,
+                    0.0,
                 ];
                 Value::array(m.into_iter().map(Real).collect())
             }
             "matrix_get" => {
                 let slot = (integer(0) as usize).min(2);
-                Value::array(self.world.render.matrices[slot].into_iter().map(Real).collect())
+                Value::array(
+                    self.world.render.matrices[slot]
+                        .into_iter()
+                        .map(Real)
+                        .collect(),
+                )
             }
             "matrix_set" => {
                 let slot = (integer(0) as usize).min(2);
@@ -1007,8 +1070,7 @@ impl Vm {
             "shader_set_uniform_i_array" => {
                 let handle = integer(0);
                 if let Array(items) = get(1) {
-                    let vals: Vec<f64> =
-                        items.borrow().iter().map(|v| f64::from(v.id())).collect();
+                    let vals: Vec<f64> = items.borrow().iter().map(|v| f64::from(v.id())).collect();
                     self.world.render.set_uniform_f(handle, vals);
                 }
                 Undefined
@@ -1209,10 +1271,7 @@ impl Vm {
             }
 
             // === Views, Cameras, Window & Display ===
-            "view_get_visible"
-            | "view_get_xport"
-            | "view_get_yport"
-            | "view_get_wport"
+            "view_get_visible" | "view_get_xport" | "view_get_yport" | "view_get_wport"
             | "view_get_hport" => {
                 let var = match name {
                     "view_get_visible" => "view_visible",
@@ -1231,10 +1290,7 @@ impl Vm {
                     Int(0)
                 }
             }
-            "view_set_visible"
-            | "view_set_xport"
-            | "view_set_yport"
-            | "view_set_wport"
+            "view_set_visible" | "view_set_xport" | "view_set_yport" | "view_set_wport"
             | "view_set_hport" => {
                 let var = match name {
                     "view_set_visible" => "view_visible",
@@ -1250,7 +1306,8 @@ impl Vm {
             }
             "view_get_surface_id" => Int(self.world.view_surface_id(integer(0) as usize)),
             "view_set_surface_id" => {
-                self.world.set_view_surface_id(integer(0) as usize, integer(1));
+                self.world
+                    .set_view_surface_id(integer(0) as usize, integer(1));
                 Undefined
             }
             "camera_apply" => {
@@ -1273,9 +1330,7 @@ impl Vm {
                 self.world.render.default_camera = integer(0);
                 Undefined
             }
-            "camera_set_update_script"
-            | "camera_set_begin_script"
-            | "camera_set_end_script" => {
+            "camera_set_update_script" | "camera_set_begin_script" | "camera_set_end_script" => {
                 let script = match get(1) {
                     Undefined => None,
                     Int(n) if n < 0 => None,
@@ -1291,9 +1346,7 @@ impl Vm {
                 }
                 Undefined
             }
-            "camera_get_update_script"
-            | "camera_get_begin_script"
-            | "camera_get_end_script" => {
+            "camera_get_update_script" | "camera_get_begin_script" | "camera_get_end_script" => {
                 self.world
                     .render
                     .cameras
@@ -1305,10 +1358,9 @@ impl Vm {
                     })
                     .unwrap_or(Int(-1))
             }
-            "window_center"
-            | "window_set_position"
-            | "window_set_cursor"
-            | "display_reset" => Undefined,
+            "window_center" | "window_set_position" | "window_set_cursor" | "display_reset" => {
+                Undefined
+            }
             "window_set_rectangle" => {
                 self.world.render.window_size = Some((
                     integer(2).clamp(1, 8192) as u32,
@@ -1317,9 +1369,13 @@ impl Vm {
                 Undefined
             }
             "window_get_x" | "window_get_y" | "window_get_cursor" => Int(0),
-            "window_mouse_get_x" | "window_views_mouse_get_x" | "device_mouse_x"
+            "window_mouse_get_x"
+            | "window_views_mouse_get_x"
+            | "device_mouse_x"
             | "device_mouse_x_to_gui" => Real(self.world.input.mouse_pos[0]),
-            "window_mouse_get_y" | "window_views_mouse_get_y" | "device_mouse_y"
+            "window_mouse_get_y"
+            | "window_views_mouse_get_y"
+            | "device_mouse_y"
             | "device_mouse_y_to_gui" => Real(self.world.input.mouse_pos[1]),
             "window_has_focus" => Bool(true),
             "display_get_frequency" => Int(60),
@@ -1329,16 +1385,9 @@ impl Vm {
             "point_in_rectangle" => {
                 let (px, py) = (num(0), num(1));
                 let (x1, y1, x2, y2) = (num(2), num(3), num(4), num(5));
-                Bool(
-                    px >= x1.min(x2)
-                        && px <= x1.max(x2)
-                        && py >= y1.min(y2)
-                        && py <= y1.max(y2),
-                )
+                Bool(px >= x1.min(x2) && px <= x1.max(x2) && py >= y1.min(y2) && py <= y1.max(y2))
             }
-            "point_in_circle" => {
-                Bool((num(0) - num(2)).hypot(num(1) - num(3)) <= num(4))
-            }
+            "point_in_circle" => Bool((num(0) - num(2)).hypot(num(1) - num(3)) <= num(4)),
             "point_in_triangle" => {
                 let (px, py) = (num(0), num(1));
                 let (x1, y1, x2, y2, x3, y3) = (num(2), num(3), num(4), num(5), num(6), num(7));
@@ -1350,8 +1399,18 @@ impl Vm {
                 Bool(!(has_neg && has_pos))
             }
             "rectangle_in_rectangle" => {
-                let (sx1, sy1, sx2, sy2) = (num(0).min(num(2)), num(1).min(num(3)), num(0).max(num(2)), num(1).max(num(3)));
-                let (dx1, dy1, dx2, dy2) = (num(4).min(num(6)), num(5).min(num(7)), num(4).max(num(6)), num(5).max(num(7)));
+                let (sx1, sy1, sx2, sy2) = (
+                    num(0).min(num(2)),
+                    num(1).min(num(3)),
+                    num(0).max(num(2)),
+                    num(1).max(num(3)),
+                );
+                let (dx1, dy1, dx2, dy2) = (
+                    num(4).min(num(6)),
+                    num(5).min(num(7)),
+                    num(4).max(num(6)),
+                    num(5).max(num(7)),
+                );
                 if sx2 < dx1 || sx1 > dx2 || sy2 < dy1 || sy1 > dy2 {
                     Int(0)
                 } else if sx1 >= dx1 && sx2 <= dx2 && sy1 >= dy1 && sy2 <= dy2 {
@@ -1448,9 +1507,7 @@ impl Vm {
                                 Real(cur_v - sin * num(1)),
                             )?;
                         }
-                    } else if let Some((x, y)) =
-                        self.world.instances.get(&id).map(|i| (i.x, i.y))
-                    {
+                    } else if let Some((x, y)) = self.world.instances.get(&id).map(|i| (i.x, i.y)) {
                         let dir = (y - num(1))
                             .atan2(num(0) - x)
                             .to_degrees()
@@ -1674,37 +1731,62 @@ impl Vm {
                         other: Receiver::Instance(other),
                         event: None,
                     };
-                    self.dispatch_from(ctx, integer(0), integer(1) as u32, integer(2) as u32, depth)?;
+                    self.dispatch_from(
+                        ctx,
+                        integer(0),
+                        integer(1) as u32,
+                        integer(2) as u32,
+                        depth,
+                    )?;
                 }
                 Undefined
             }
 
             // === Extended Strings, Arrays, Data Structures, Structs, Files, Audio, Misc ===
             "string_digits" => Text(Arc::from(
-                text(0).chars().filter(char::is_ascii_digit).collect::<String>(),
+                text(0)
+                    .chars()
+                    .filter(char::is_ascii_digit)
+                    .collect::<String>(),
             )),
             "string_letters" => Text(Arc::from(
-                text(0).chars().filter(char::is_ascii_alphabetic).collect::<String>(),
+                text(0)
+                    .chars()
+                    .filter(char::is_ascii_alphabetic)
+                    .collect::<String>(),
             )),
             "string_lettersdigits" => Text(Arc::from(
-                text(0).chars().filter(char::is_ascii_alphanumeric).collect::<String>(),
+                text(0)
+                    .chars()
+                    .filter(char::is_ascii_alphanumeric)
+                    .collect::<String>(),
             )),
             "string_count" => {
                 let needle = text(0);
                 let hay = text(1);
-                Int(if needle.is_empty() { 0 } else { hay.matches(&needle).count() as i32 })
+                Int(if needle.is_empty() {
+                    0
+                } else {
+                    hay.matches(&needle).count() as i32
+                })
             }
             "string_pos_ext" | "string_last_pos_ext" => {
                 let needle = text(0);
                 let hay = text(1);
                 let start = integer(2).max(1) as usize - 1;
-                let byte = hay.char_indices().nth(start).map(|p| p.0).unwrap_or(hay.len());
+                let byte = hay
+                    .char_indices()
+                    .nth(start)
+                    .map(|p| p.0)
+                    .unwrap_or(hay.len());
                 let found = if name == "string_pos_ext" {
                     hay[byte..].find(&needle).map(|i| byte + i)
                 } else {
                     hay[..byte].rfind(&needle)
                 };
-                Int(found.map(|i| hay[..i].chars().count() as i32 + 1).unwrap_or(0))
+                Int(found
+                    .map(|i| hay[..i].chars().count() as i32 + 1)
+                    .unwrap_or(0))
             }
             "string_byte_at" => Int(text(0)
                 .as_bytes()
@@ -1747,7 +1829,10 @@ impl Vm {
                 while i < bytes.len() {
                     let rest = &source[i..];
                     if parts.len() < max_splits {
-                        if let Some(d) = delims.iter().find(|d| !d.is_empty() && rest.starts_with(d.as_str())) {
+                        if let Some(d) = delims
+                            .iter()
+                            .find(|d| !d.is_empty() && rest.starts_with(d.as_str()))
+                        {
                             if !remove_empty || !cur.is_empty() {
                                 parts.push(std::mem::take(&mut cur));
                             }
@@ -1786,7 +1871,10 @@ impl Vm {
                         func.clone(),
                         context.this.value(),
                         context,
-                        vec![Text(Arc::from(ch.to_string())), Int((start + offset + 1) as i32)],
+                        vec![
+                            Text(Arc::from(ch.to_string())),
+                            Int((start + offset + 1) as i32),
+                        ],
                         depth + 1,
                     )?;
                 }

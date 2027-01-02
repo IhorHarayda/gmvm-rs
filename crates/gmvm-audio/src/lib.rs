@@ -349,7 +349,8 @@ fn apply_audio_effect(
             let delay = state
                 .delay
                 .get_or_insert_with(|| DelayState::new(max_frames));
-            let delay_frames = ((time.clamp(0.001, 5.0) * sr).round() as usize).clamp(1, max_frames - 1);
+            let delay_frames =
+                ((time.clamp(0.001, 5.0) * sr).round() as usize).clamp(1, max_frames - 1);
             let fb = feedback.clamp(0.0, 0.99);
             let mix = mix.clamp(0.0, 1.0);
             let ring_frames = delay.ring.len() / 2;
@@ -431,11 +432,17 @@ fn apply_audio_effect(
             let sample_lfo = |p: f32| -> f32 {
                 let t = p.rem_euclid(1.0);
                 match shape {
-                    1 => if t < 0.5 { 1.0 } else { 0.0 },                      // Square
-                    2 => 1.0 - (2.0 * t - 1.0).abs(),                           // Triangle
-                    3 => t,                                                     // Sawtooth
-                    4 => 1.0 - t,                                               // InvSawtooth
-                    _ => 0.5 + 0.5 * (t * std::f32::consts::TAU).sin(),         // Sine
+                    1 => {
+                        if t < 0.5 {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    } // Square
+                    2 => 1.0 - (2.0 * t - 1.0).abs(), // Triangle
+                    3 => t,                           // Sawtooth
+                    4 => 1.0 - t,                     // InvSawtooth
+                    _ => 0.5 + 0.5 * (t * std::f32::consts::TAU).sin(), // Sine
                 }
             };
             for frame in buf.chunks_exact_mut(2) {
@@ -1080,7 +1087,15 @@ impl Audio {
         self.output.mixer().listener_pos = [x, y, z];
     }
 
-    pub fn set_listener_orientation(&mut self, lx: f64, ly: f64, lz: f64, ux: f64, uy: f64, uz: f64) {
+    pub fn set_listener_orientation(
+        &mut self,
+        lx: f64,
+        ly: f64,
+        lz: f64,
+        ux: f64,
+        uy: f64,
+        uz: f64,
+    ) {
         let mut mixer = self.output.mixer();
         mixer.listener_look = [lx, ly, lz];
         mixer.listener_up = [ux, uy, uz];
@@ -1174,7 +1189,12 @@ impl Audio {
             || self.output.mixer().voices.contains_key(&id)
     }
 
-    fn loaded_sound(&mut self, root: &Path, bundle: &Path, asset: i32) -> Result<Option<&mut Sound>> {
+    fn loaded_sound(
+        &mut self,
+        root: &Path,
+        bundle: &Path,
+        asset: i32,
+    ) -> Result<Option<&mut Sound>> {
         let Some(group) = self
             .sounds
             .get(asset as usize)
@@ -1530,7 +1550,12 @@ impl Mixer {
                 let (bus_id, e_gain, e_pitch, (gl, gr)) = if let Some(eid) = v.emitter {
                     if let Some(em) = emitters.get(&eid) {
                         let pan = if em.position != self.listener_pos {
-                            self.spatial_gains(em.position, em.falloff_ref, em.falloff_max, em.falloff_factor)
+                            self.spatial_gains(
+                                em.position,
+                                em.falloff_ref,
+                                em.falloff_max,
+                                em.falloff_factor,
+                            )
                         } else {
                             (1.0, 1.0)
                         };
@@ -1618,12 +1643,8 @@ impl Mixer {
                             }
                         }
                         let start = (voice.position as usize).min(next_limit - 1);
-                        let next = next_sample_index(
-                            start,
-                            next_limit,
-                            voice.looping,
-                            loop_start_idx,
-                        );
+                        let next =
+                            next_sample_index(start, next_limit, voice.looping, loop_start_idx);
                         let frac = voice.position.fract() as f32;
                         let s0 = start * 2;
                         let s1 = next * 2;
@@ -1644,12 +1665,8 @@ impl Mixer {
                             }
                         }
                         let start = (voice.position as usize).min(next_limit - 1);
-                        let next = next_sample_index(
-                            start,
-                            next_limit,
-                            voice.looping,
-                            loop_start_idx,
-                        );
+                        let next =
+                            next_sample_index(start, next_limit, voice.looping, loop_start_idx);
                         let frac = voice.position.fract() as f32;
                         let a = samples[start];
                         let v = a + (samples[next] - a) * frac;
@@ -1669,12 +1686,7 @@ impl Mixer {
                         }
                     }
                     let start = (voice.position as usize).min(next_limit - 1);
-                    let next = next_sample_index(
-                        start,
-                        next_limit,
-                        voice.looping,
-                        loop_start_idx,
-                    );
+                    let next = next_sample_index(start, next_limit, voice.looping, loop_start_idx);
                     let interpolation = voice.position.fract() as f32;
                     if let Some((to, remaining)) = voice.ramp {
                         voice.gain += (to - voice.gain) * (seconds / remaining).min(1.0);
@@ -1686,7 +1698,8 @@ impl Mixer {
                     if channels == 2 {
                         let s0 = start * 2;
                         let s1 = next * 2;
-                        frame[0] += (samples[s0] + (samples[s1] - samples[s0]) * interpolation) * gain_l;
+                        frame[0] +=
+                            (samples[s0] + (samples[s1] - samples[s0]) * interpolation) * gain_l;
                         frame[1] += (samples[s0 + 1]
                             + (samples[s1 + 1] - samples[s0 + 1]) * interpolation)
                             * gain_r;
@@ -1801,7 +1814,6 @@ fn read_blobs(archive: &Archive<'_>) -> Result<Vec<Arc<[u8]>>> {
         .collect()
 }
 
-
 #[cfg(not(target_arch = "wasm32"))]
 fn decode_ogg_via_ffmpeg(bytes: &[u8]) -> Option<(u32, usize, Vec<f32>)> {
     use std::io::Write;
@@ -1809,17 +1821,7 @@ fn decode_ogg_via_ffmpeg(bytes: &[u8]) -> Option<(u32, usize, Vec<f32>)> {
 
     let mut child = Command::new("ffmpeg")
         .args([
-            "-v",
-            "error",
-            "-i",
-            "pipe:0",
-            "-f",
-            "f32le",
-            "-ac",
-            "2",
-            "-ar",
-            "44100",
-            "pipe:1",
+            "-v", "error", "-i", "pipe:0", "-f", "f32le", "-ac", "2", "-ar", "44100", "pipe:1",
         ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -2071,8 +2073,14 @@ mod tests {
         // Right channel must be louder than left channel, and scaled by group(0.5)*emitter(0.5)
         let l = audio.mixed()[0];
         let r = audio.mixed()[1];
-        assert!(r > l && r > 0.0, "expected right-panned audio, got L={l} R={r}");
-        assert!((r - 0.0625).abs() < 0.01, "expected gain ~0.0625, got R={r}");
+        assert!(
+            r > l && r > 0.0,
+            "expected right-panned audio, got L={l} R={r}"
+        );
+        assert!(
+            (r - 0.0625).abs() < 0.01,
+            "expected gain ~0.0625, got R={r}"
+        );
         audio.emitter_free(em);
         assert!(!audio.emitter_exists(em));
         assert!(
@@ -2293,11 +2301,15 @@ mod tests {
         }));
         let id = (audio.sounds.len() - 1) as i32;
         assert_eq!(
-            audio.start(Path::new("."), Path::new("."), id, PlaySound::default()).unwrap(),
+            audio
+                .start(Path::new("."), Path::new("."), id, PlaySound::default())
+                .unwrap(),
             -1
         );
         assert_eq!(
-            audio.track_length(Path::new("."), Path::new("."), id).unwrap(),
+            audio
+                .track_length(Path::new("."), Path::new("."), id)
+                .unwrap(),
             -1.0
         );
     }
@@ -2348,11 +2360,11 @@ mod tests {
             hi[i * 2 + 1] = s;
         }
         lpf.process(SAMPLE_RATE, &mut hi);
-        let tail_peak = hi[512..]
-            .iter()
-            .map(|x| x.abs())
-            .fold(0.0f32, f32::max);
-        assert!(tail_peak < 0.05, "LPF2 should attenuate 10kHz, peak={tail_peak}");
+        let tail_peak = hi[512..].iter().map(|x| x.abs()).fold(0.0f32, f32::max);
+        assert!(
+            tail_peak < 0.05,
+            "LPF2 should attenuate 10kHz, peak={tail_peak}"
+        );
 
         // HPF2 at 1000 Hz removes constant DC offset.
         let mut hpf = AudioBusRuntime::default();
@@ -2379,7 +2391,10 @@ mod tests {
             .iter()
             .map(|x| x.abs())
             .fold(0.0f32, f32::max);
-        assert!(echo_peak > 0.4, "Delay should echo impulse, peak={echo_peak}");
+        assert!(
+            echo_peak > 0.4,
+            "Delay should echo impulse, peak={echo_peak}"
+        );
 
         // Reverb1 produces a non-zero reverberant tail after impulse.
         let mut rev = AudioBusRuntime::default();
@@ -2393,7 +2408,10 @@ mod tests {
         rimp[1] = 1.0;
         rev.process(SAMPLE_RATE, &mut rimp);
         let rev_energy: f32 = rimp[1100 * 2..].iter().map(|x| x * x).sum();
-        assert!(rev_energy > 1e-4, "Reverb1 should produce tail, energy={rev_energy}");
+        assert!(
+            rev_energy > 1e-4,
+            "Reverb1 should produce tail, energy={rev_energy}"
+        );
     }
 
     #[test]

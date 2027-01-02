@@ -135,8 +135,7 @@ impl Canvas {
                     return;
                 }
                 let dpx_dx = (step_x * 65536.0).round() as i64;
-                let lx_at =
-                    |x: i32| (rel_tx + (f64::from(x) + 0.5) * inv_a) / style.scale[0];
+                let lx_at = |x: i32| (rel_tx + (f64::from(x) + 0.5) * inv_a) / style.scale[0];
                 let tx_from_lx = |lx: f64| if same_u { sx + lx } else { sx + lx * scale_u };
                 // O(1) horizontal clipping before exact boundary trim
                 let lx_start = lx_at(xs.start);
@@ -215,10 +214,16 @@ impl Canvas {
                         let dst_row = &mut self.pixels[drow_start..drow_start + count * 4];
                         if is_1to1_m {
                             let sx0 = (px_start_fp >> 16) as usize;
-                            let src_row = &src_rgba[srow_start + sx0 * 4..srow_start + (sx0 + count) * 4];
+                            let src_row =
+                                &src_rgba[srow_start + sx0 * 4..srow_start + (sx0 + count) * 4];
                             for (d, s) in dst_row.chunks_exact_mut(4).zip(src_row.chunks_exact(4)) {
                                 let (sr, sg, sb, sa) = if untinted {
-                                    (u32::from(s[0]), u32::from(s[1]), u32::from(s[2]), u32::from(s[3]))
+                                    (
+                                        u32::from(s[0]),
+                                        u32::from(s[1]),
+                                        u32::from(s[2]),
+                                        u32::from(s[3]),
+                                    )
                                 } else {
                                     (
                                         u32::from(div255(u32::from(s[0]) * br)),
@@ -317,7 +322,11 @@ impl Canvas {
                             } else {
                                 let old_a = d[3];
                                 let a64 = u64::from(sa);
-                                blend_over_swar(d, rgba_to_lanes([sr, sg, sb, sa]) * a64, 255 - a64);
+                                blend_over_swar(
+                                    d,
+                                    rgba_to_lanes([sr, sg, sb, sa]) * a64,
+                                    255 - a64,
+                                );
                                 d[3] = old_a;
                             }
                         }
@@ -610,7 +619,9 @@ impl Canvas {
                             let src_row = &src_rgba[s_start..s_start + count * 4];
                             let dst_row = &mut self.pixels[d_start..d_start + count * 4];
                             if alpha_only_mask {
-                                for (s, d) in src_row.chunks_exact(4).zip(dst_row.chunks_exact_mut(4)) {
+                                for (s, d) in
+                                    src_row.chunks_exact(4).zip(dst_row.chunks_exact_mut(4))
+                                {
                                     let sa = if ba_u8 == 255 {
                                         s[3]
                                     } else {
@@ -658,7 +669,9 @@ impl Canvas {
                                     .chunks_exact(4)
                                     .zip(d_chunks.into_remainder().chunks_exact_mut(4))
                                 {
-                                    sub_px_full(d, s, untinted, br, bg, bb, ba, alpha_test, alpha_ref);
+                                    sub_px_full(
+                                        d, s, untinted, br, bg, bb, ba, alpha_test, alpha_ref,
+                                    );
                                 }
                             }
                         }
@@ -776,7 +789,8 @@ impl Canvas {
                                 d[0] = div255(sr * sa + u32::from(d[0]) * inv);
                                 d[1] = div255(sg * sa + u32::from(d[1]) * inv);
                                 d[2] = div255(sb * sa + u32::from(d[2]) * inv);
-                                d[3] = (sa + u32::from(div255(u32::from(d[3]) * inv))).min(255) as u8;
+                                d[3] =
+                                    (sa + u32::from(div255(u32::from(d[3]) * inv))).min(255) as u8;
                             }
                         } else if mode == 1 {
                             if sa != 0 {
@@ -837,7 +851,13 @@ impl Canvas {
                                         ba_u8,
                                         alpha_test,
                                         alpha_ref,
-                                        if sepalpha_over { 2 } else if sepalpha_cone_add { 1 } else { 0 },
+                                        if sepalpha_over {
+                                            2
+                                        } else if sepalpha_cone_add {
+                                            1
+                                        } else {
+                                            0
+                                        },
                                     );
                                 }
                             }
@@ -858,7 +878,13 @@ impl Canvas {
                                     ba_u8,
                                     alpha_test,
                                     alpha_ref,
-                                    if sepalpha_over { 2 } else if sepalpha_cone_add { 1 } else { 0 },
+                                    if sepalpha_over {
+                                        2
+                                    } else if sepalpha_cone_add {
+                                        1
+                                    } else {
+                                        0
+                                    },
                                 );
                             }
                         }
@@ -890,7 +916,13 @@ impl Canvas {
                                     ba_u8,
                                     alpha_test,
                                     alpha_ref,
-                                    if sepalpha_over { 2 } else if sepalpha_cone_add { 1 } else { 0 },
+                                    if sepalpha_over {
+                                        2
+                                    } else if sepalpha_cone_add {
+                                        1
+                                    } else {
+                                        0
+                                    },
                                 );
                             }
                         }
@@ -922,7 +954,13 @@ impl Canvas {
                                     ba_u8,
                                     alpha_test,
                                     alpha_ref,
-                                    if sepalpha_over { 2 } else if sepalpha_cone_add { 1 } else { 0 },
+                                    if sepalpha_over {
+                                        2
+                                    } else if sepalpha_cone_add {
+                                        1
+                                    } else {
+                                        0
+                                    },
                                 );
                             }
                         }
@@ -1232,8 +1270,10 @@ impl Canvas {
                                             for i in 0..4 {
                                                 let off = i * 4;
                                                 d16[off] = d16[off].saturating_add(s16[off]);
-                                                d16[off + 1] = d16[off + 1].saturating_add(s16[off + 1]);
-                                                d16[off + 2] = d16[off + 2].saturating_add(s16[off + 2]);
+                                                d16[off + 1] =
+                                                    d16[off + 1].saturating_add(s16[off + 1]);
+                                                d16[off + 2] =
+                                                    d16[off + 2].saturating_add(s16[off + 2]);
                                                 d16[off + 3] = 255;
                                             }
                                             continue;
@@ -1254,9 +1294,15 @@ impl Canvas {
                                             } else {
                                                 let a = u32::from(sa);
                                                 if (s[0] | s[1] | s[2]) != 0 {
-                                                    d[0] = d[0].saturating_add(div255(u32::from(s[0]) * a));
-                                                    d[1] = d[1].saturating_add(div255(u32::from(s[1]) * a));
-                                                    d[2] = d[2].saturating_add(div255(u32::from(s[2]) * a));
+                                                    d[0] = d[0].saturating_add(div255(
+                                                        u32::from(s[0]) * a,
+                                                    ));
+                                                    d[1] = d[1].saturating_add(div255(
+                                                        u32::from(s[1]) * a,
+                                                    ));
+                                                    d[2] = d[2].saturating_add(div255(
+                                                        u32::from(s[2]) * a,
+                                                    ));
                                                 }
                                                 d[3] = d[3].saturating_add(div255(a * a));
                                             }
@@ -1279,9 +1325,12 @@ impl Canvas {
                                         } else {
                                             let a = u32::from(sa);
                                             if (s[0] | s[1] | s[2]) != 0 {
-                                                d[0] = d[0].saturating_add(div255(u32::from(s[0]) * a));
-                                                d[1] = d[1].saturating_add(div255(u32::from(s[1]) * a));
-                                                d[2] = d[2].saturating_add(div255(u32::from(s[2]) * a));
+                                                d[0] = d[0]
+                                                    .saturating_add(div255(u32::from(s[0]) * a));
+                                                d[1] = d[1]
+                                                    .saturating_add(div255(u32::from(s[1]) * a));
+                                                d[2] = d[2]
+                                                    .saturating_add(div255(u32::from(s[2]) * a));
                                             }
                                             d[3] = d[3].saturating_add(div255(a * a));
                                         }
@@ -1314,7 +1363,11 @@ impl Canvas {
                                             let a = u32::from(sa);
                                             if (s[0] | s[1] | s[2]) != 0 {
                                                 let (sr, sg, sb) = if rgb_white {
-                                                    (u32::from(s[0]), u32::from(s[1]), u32::from(s[2]))
+                                                    (
+                                                        u32::from(s[0]),
+                                                        u32::from(s[1]),
+                                                        u32::from(s[2]),
+                                                    )
                                                 } else {
                                                     (
                                                         u32::from(div255(u32::from(s[0]) * br)),
@@ -1326,7 +1379,11 @@ impl Canvas {
                                                 d[1] = d[1].saturating_add(div255(sg * a));
                                                 d[2] = d[2].saturating_add(div255(sb * a));
                                             }
-                                            d[3] = d[3].saturating_add(if s3 == 255 { ba_sq } else { div255(a * a) });
+                                            d[3] = d[3].saturating_add(if s3 == 255 {
+                                                ba_sq
+                                            } else {
+                                                div255(a * a)
+                                            });
                                         }
                                     }
                                     for (s, d) in s_chunks
@@ -1363,7 +1420,11 @@ impl Canvas {
                                             d[1] = d[1].saturating_add(div255(sg * a));
                                             d[2] = d[2].saturating_add(div255(sb * a));
                                         }
-                                        d[3] = d[3].saturating_add(if s3 == 255 { ba_sq } else { div255(a * a) });
+                                        d[3] = d[3].saturating_add(if s3 == 255 {
+                                            ba_sq
+                                        } else {
+                                            div255(a * a)
+                                        });
                                     }
                                 }
                             }
@@ -1442,10 +1503,15 @@ impl Canvas {
                                 if blend_enabled && ((lo | hi) & ALPHA_MASK) == 0 {
                                     continue;
                                 }
-                                if blend_enabled && ba_u8 < 255 && (lo & hi & ALPHA_MASK) == ALPHA_MASK {
+                                if blend_enabled
+                                    && ba_u8 < 255
+                                    && (lo & hi & ALPHA_MASK) == ALPHA_MASK
+                                {
                                     for i in 0..4 {
                                         let o = i * 4;
-                                        let sp = rgba_to_lanes([s16[o], s16[o + 1], s16[o + 2], ba_u8]) * ba64;
+                                        let sp =
+                                            rgba_to_lanes([s16[o], s16[o + 1], s16[o + 2], ba_u8])
+                                                * ba64;
                                         blend_over_swar(&mut d16[o..o + 4], sp, inv_ba64);
                                     }
                                     continue;
@@ -1605,8 +1671,8 @@ impl Canvas {
                     let tail_start = lead_2x + pairs_2x * 2;
                     let has_tail = tail_start < count;
                     let tail_px = if has_tail {
-                        ((px_start_fp + (tail_start as i64) * 32768) >> 16)
-                            .clamp(sx_min, sx_max) as usize
+                        ((px_start_fp + (tail_start as i64) * 32768) >> 16).clamp(sx_min, sx_max)
+                            as usize
                     } else {
                         0
                     };
@@ -1666,7 +1732,11 @@ impl Canvas {
                         } else if rgb_white {
                             let s3 = s[3];
                             if !blend_enabled {
-                                let sa = if s3 == 255 { ba_u8 } else { div255(u32::from(s3) * ba) };
+                                let sa = if s3 == 255 {
+                                    ba_u8
+                                } else {
+                                    div255(u32::from(s3) * ba)
+                                };
                                 d[0] = s[0];
                                 d[1] = s[1];
                                 d[2] = s[2];
@@ -1728,8 +1798,36 @@ impl Canvas {
                             let dst1 = &mut bot[dx0 * 4..dx0 * 4 + count * 4];
                             if lead_2x == 1 {
                                 let s = &src_row[lead_px * 4..lead_px * 4 + 4];
-                                blit_one_px(&mut dst0[0..4], s, blend_enabled, add_blend, untinted, rgb_white, br, bg, bb, ba, ba_u8, ba64, inv_ba64);
-                                blit_one_px(&mut dst1[0..4], s, blend_enabled, add_blend, untinted, rgb_white, br, bg, bb, ba, ba_u8, ba64, inv_ba64);
+                                blit_one_px(
+                                    &mut dst0[0..4],
+                                    s,
+                                    blend_enabled,
+                                    add_blend,
+                                    untinted,
+                                    rgb_white,
+                                    br,
+                                    bg,
+                                    bb,
+                                    ba,
+                                    ba_u8,
+                                    ba64,
+                                    inv_ba64,
+                                );
+                                blit_one_px(
+                                    &mut dst1[0..4],
+                                    s,
+                                    blend_enabled,
+                                    add_blend,
+                                    untinted,
+                                    rgb_white,
+                                    br,
+                                    bg,
+                                    bb,
+                                    ba,
+                                    ba_u8,
+                                    ba64,
+                                    inv_ba64,
+                                );
                             }
                             const ALPHA_MASK: u64 = 0xFF00_0000_FF00_0000;
                             let d0_mid = &mut dst0[lead_2x * 4..(lead_2x + pairs_2x * 2) * 4];
@@ -1770,14 +1868,20 @@ impl Canvas {
                                         let sa = s[3];
                                         let o = i * 8;
                                         if sa == 255 {
-                                            let p32 = u32::from_le_bytes([s[0], s[1], s[2], 255]) as u64;
+                                            let p32 =
+                                                u32::from_le_bytes([s[0], s[1], s[2], 255]) as u64;
                                             let p64 = (p32 | (p32 << 32)).to_le_bytes();
                                             d0_32[o..o + 8].copy_from_slice(&p64);
                                             d1_32[o..o + 8].copy_from_slice(&p64);
                                         } else if sa != 0 {
                                             let a64 = u64::from(sa);
                                             let sp = rgba_to_lanes([s[0], s[1], s[2], sa]) * a64;
-                                            blend_over_2x2(&mut d0_32[o..o + 8], &mut d1_32[o..o + 8], sp, 255 - a64);
+                                            blend_over_2x2(
+                                                &mut d0_32[o..o + 8],
+                                                &mut d1_32[o..o + 8],
+                                                sp,
+                                                255 - a64,
+                                            );
                                         }
                                     }
                                 }
@@ -1800,9 +1904,10 @@ impl Canvas {
                                     }
                                 }
                             } else if add_blend {
-                                for (s, (d0p, d1p)) in src_mid.chunks_exact(4).zip(
-                                    d0_mid.chunks_exact_mut(8).zip(d1_mid.chunks_exact_mut(8)),
-                                ) {
+                                for (s, (d0p, d1p)) in src_mid
+                                    .chunks_exact(4)
+                                    .zip(d0_mid.chunks_exact_mut(8).zip(d1_mid.chunks_exact_mut(8)))
+                                {
                                     if s[3] == 0 {
                                         continue;
                                     }
@@ -1840,12 +1945,17 @@ impl Canvas {
                                     }
                                 }
                             } else if rgb_white {
-                                for (s, (d0p, d1p)) in src_mid.chunks_exact(4).zip(
-                                    d0_mid.chunks_exact_mut(8).zip(d1_mid.chunks_exact_mut(8)),
-                                ) {
+                                for (s, (d0p, d1p)) in src_mid
+                                    .chunks_exact(4)
+                                    .zip(d0_mid.chunks_exact_mut(8).zip(d1_mid.chunks_exact_mut(8)))
+                                {
                                     let s3 = s[3];
                                     if !blend_enabled {
-                                        let sa = if s3 == 255 { ba_u8 } else { div255(u32::from(s3) * ba) };
+                                        let sa = if s3 == 255 {
+                                            ba_u8
+                                        } else {
+                                            div255(u32::from(s3) * ba)
+                                        };
                                         let p32 = u32::from_le_bytes([s[0], s[1], s[2], sa]) as u64;
                                         let p64 = (p32 | (p32 << 32)).to_le_bytes();
                                         d0p.copy_from_slice(&p64);
@@ -1863,9 +1973,10 @@ impl Canvas {
                                     }
                                 }
                             } else {
-                                for (s, (d0p, d1p)) in src_mid.chunks_exact(4).zip(
-                                    d0_mid.chunks_exact_mut(8).zip(d1_mid.chunks_exact_mut(8)),
-                                ) {
+                                for (s, (d0p, d1p)) in src_mid
+                                    .chunks_exact(4)
+                                    .zip(d0_mid.chunks_exact_mut(8).zip(d1_mid.chunks_exact_mut(8)))
+                                {
                                     let s3 = s[3];
                                     if blend_enabled && s3 == 0 {
                                         continue;
@@ -1901,15 +2012,57 @@ impl Canvas {
                             if has_tail {
                                 let s = &src_row[tail_px * 4..tail_px * 4 + 4];
                                 let off = tail_start * 4;
-                                blit_one_px(&mut dst0[off..off + 4], s, blend_enabled, add_blend, untinted, rgb_white, br, bg, bb, ba, ba_u8, ba64, inv_ba64);
-                                blit_one_px(&mut dst1[off..off + 4], s, blend_enabled, add_blend, untinted, rgb_white, br, bg, bb, ba, ba_u8, ba64, inv_ba64);
+                                blit_one_px(
+                                    &mut dst0[off..off + 4],
+                                    s,
+                                    blend_enabled,
+                                    add_blend,
+                                    untinted,
+                                    rgb_white,
+                                    br,
+                                    bg,
+                                    bb,
+                                    ba,
+                                    ba_u8,
+                                    ba64,
+                                    inv_ba64,
+                                );
+                                blit_one_px(
+                                    &mut dst1[off..off + 4],
+                                    s,
+                                    blend_enabled,
+                                    add_blend,
+                                    untinted,
+                                    rgb_white,
+                                    br,
+                                    bg,
+                                    bb,
+                                    ba,
+                                    ba_u8,
+                                    ba64,
+                                    inv_ba64,
+                                );
                             }
                             y += 2;
                         } else {
                             let drow_start = (y as usize * dst_stride + dx0) * 4;
                             let dst_row = &mut self.pixels[drow_start..drow_start + count * 4];
                             if lead_2x == 1 {
-                                blit_one_px(&mut dst_row[0..4], &src_row[lead_px * 4..lead_px * 4 + 4], blend_enabled, add_blend, untinted, rgb_white, br, bg, bb, ba, ba_u8, ba64, inv_ba64);
+                                blit_one_px(
+                                    &mut dst_row[0..4],
+                                    &src_row[lead_px * 4..lead_px * 4 + 4],
+                                    blend_enabled,
+                                    add_blend,
+                                    untinted,
+                                    rgb_white,
+                                    br,
+                                    bg,
+                                    bb,
+                                    ba,
+                                    ba_u8,
+                                    ba64,
+                                    inv_ba64,
+                                );
                             }
                             let d_mid = &mut dst_row[lead_2x * 4..(lead_2x + pairs_2x * 2) * 4];
                             for (s, dp) in src_mid.chunks_exact(4).zip(d_mid.chunks_exact_mut(8)) {
@@ -1926,13 +2079,55 @@ impl Canvas {
                                         blend_over_swar(&mut dp[4..8], sp, inv);
                                     }
                                 } else {
-                                    blit_one_px(&mut dp[0..4], s, blend_enabled, add_blend, untinted, rgb_white, br, bg, bb, ba, ba_u8, ba64, inv_ba64);
-                                    blit_one_px(&mut dp[4..8], s, blend_enabled, add_blend, untinted, rgb_white, br, bg, bb, ba, ba_u8, ba64, inv_ba64);
+                                    blit_one_px(
+                                        &mut dp[0..4],
+                                        s,
+                                        blend_enabled,
+                                        add_blend,
+                                        untinted,
+                                        rgb_white,
+                                        br,
+                                        bg,
+                                        bb,
+                                        ba,
+                                        ba_u8,
+                                        ba64,
+                                        inv_ba64,
+                                    );
+                                    blit_one_px(
+                                        &mut dp[4..8],
+                                        s,
+                                        blend_enabled,
+                                        add_blend,
+                                        untinted,
+                                        rgb_white,
+                                        br,
+                                        bg,
+                                        bb,
+                                        ba,
+                                        ba_u8,
+                                        ba64,
+                                        inv_ba64,
+                                    );
                                 }
                             }
                             if has_tail {
                                 let off = tail_start * 4;
-                                blit_one_px(&mut dst_row[off..off + 4], &src_row[tail_px * 4..tail_px * 4 + 4], blend_enabled, add_blend, untinted, rgb_white, br, bg, bb, ba, ba_u8, ba64, inv_ba64);
+                                blit_one_px(
+                                    &mut dst_row[off..off + 4],
+                                    &src_row[tail_px * 4..tail_px * 4 + 4],
+                                    blend_enabled,
+                                    add_blend,
+                                    untinted,
+                                    rgb_white,
+                                    br,
+                                    bg,
+                                    bb,
+                                    ba,
+                                    ba_u8,
+                                    ba64,
+                                    inv_ba64,
+                                );
                             }
                             y += 1;
                         }
@@ -1990,91 +2185,66 @@ impl Canvas {
                     };
                     let process_upscaled_rows = |r_start: usize, r_end: usize| {
                         for ri in r_start..r_end {
-                        let y = y_start + ri as i32;
-                        let Some(py) = row_py(y) else {
-                            continue;
-                        };
-                        let srow_start = py * src_stride * 4;
-                        let src_row = &src_rgba[srow_start..srow_start + src_stride * 4];
-                        let drow_start = ((y as usize) * dst_stride + dx0) * 4;
-                        // SAFETY: Every `ri` maps to a strictly distinct `y` row.
-                        let dst_row = unsafe { dst_raw.row_slice_mut(drow_start, count * 4) };
-                        let mut dpos = 0usize;
-                        if add_blend {
-                            for &(soff, rlen) in runs {
-                                let byte_len = usize::from(rlen) * 4;
-                                let s = &src_row[soff as usize..soff as usize + 4];
-                                if s[3] != 0 {
-                                    let sa = if ba_u8 == 255 {
-                                        s[3]
-                                    } else if s[3] == 255 {
-                                        ba_u8
-                                    } else {
-                                        div255(u32::from(s[3]) * ba)
-                                    };
-                                    if sa != 0 {
-                                        let a = u32::from(sa);
-                                        let (sr, sg, sb) = if rgb_white {
-                                            (u32::from(s[0]), u32::from(s[1]), u32::from(s[2]))
+                            let y = y_start + ri as i32;
+                            let Some(py) = row_py(y) else {
+                                continue;
+                            };
+                            let srow_start = py * src_stride * 4;
+                            let src_row = &src_rgba[srow_start..srow_start + src_stride * 4];
+                            let drow_start = ((y as usize) * dst_stride + dx0) * 4;
+                            // SAFETY: Every `ri` maps to a strictly distinct `y` row.
+                            let dst_row = unsafe { dst_raw.row_slice_mut(drow_start, count * 4) };
+                            let mut dpos = 0usize;
+                            if add_blend {
+                                for &(soff, rlen) in runs {
+                                    let byte_len = usize::from(rlen) * 4;
+                                    let s = &src_row[soff as usize..soff as usize + 4];
+                                    if s[3] != 0 {
+                                        let sa = if ba_u8 == 255 {
+                                            s[3]
+                                        } else if s[3] == 255 {
+                                            ba_u8
                                         } else {
-                                            (
-                                                u32::from(div255(u32::from(s[0]) * br)),
-                                                u32::from(div255(u32::from(s[1]) * bg)),
-                                                u32::from(div255(u32::from(s[2]) * bb)),
-                                            )
+                                            div255(u32::from(s[3]) * ba)
                                         };
-                                        let ar = div255(sr * a);
-                                        let ag = div255(sg * a);
-                                        let ab = div255(sb * a);
-                                        let aa = div255(a * a);
-                                        for d in dst_row[dpos..dpos + byte_len].chunks_exact_mut(4)
-                                        {
-                                            d[0] = d[0].saturating_add(ar);
-                                            d[1] = d[1].saturating_add(ag);
-                                            d[2] = d[2].saturating_add(ab);
-                                            d[3] = d[3].saturating_add(aa);
+                                        if sa != 0 {
+                                            let a = u32::from(sa);
+                                            let (sr, sg, sb) = if rgb_white {
+                                                (u32::from(s[0]), u32::from(s[1]), u32::from(s[2]))
+                                            } else {
+                                                (
+                                                    u32::from(div255(u32::from(s[0]) * br)),
+                                                    u32::from(div255(u32::from(s[1]) * bg)),
+                                                    u32::from(div255(u32::from(s[2]) * bb)),
+                                                )
+                                            };
+                                            let ar = div255(sr * a);
+                                            let ag = div255(sg * a);
+                                            let ab = div255(sb * a);
+                                            let aa = div255(a * a);
+                                            for d in
+                                                dst_row[dpos..dpos + byte_len].chunks_exact_mut(4)
+                                            {
+                                                d[0] = d[0].saturating_add(ar);
+                                                d[1] = d[1].saturating_add(ag);
+                                                d[2] = d[2].saturating_add(ab);
+                                                d[3] = d[3].saturating_add(aa);
+                                            }
                                         }
                                     }
+                                    dpos += byte_len;
                                 }
-                                dpos += byte_len;
-                            }
-                        } else if untinted {
-                            for &(soff, rlen) in runs {
-                                let byte_len = usize::from(rlen) * 4;
-                                let s = &src_row[soff as usize..soff as usize + 4];
-                                let sa = s[3];
-                                if !blend_enabled || sa == 255 {
-                                    fill_rgba(&mut dst_row[dpos..dpos + byte_len], [s[0], s[1], s[2], sa]);
-                                } else if sa != 0 {
-                                    let a64 = u64::from(sa);
-                                    let sp = rgba_to_lanes([s[0], s[1], s[2], sa]) * a64;
-                                    let inv = 255 - a64;
-                                    for d in dst_row[dpos..dpos + byte_len].chunks_exact_mut(4) {
-                                        blend_over_swar(d, sp, inv);
-                                    }
-                                }
-                                dpos += byte_len;
-                            }
-                        } else if rgb_white {
-                            for &(soff, rlen) in runs {
-                                let byte_len = usize::from(rlen) * 4;
-                                let s = &src_row[soff as usize..soff as usize + 4];
-                                let s3 = s[3];
-                                if !blend_enabled {
-                                    let sa = if s3 == 255 {
-                                        ba_u8
-                                    } else {
-                                        div255(u32::from(s3) * ba)
-                                    };
-                                    fill_rgba(&mut dst_row[dpos..dpos + byte_len], [s[0], s[1], s[2], sa]);
-                                } else if s3 == 255 {
-                                    let sp = rgba_to_lanes([s[0], s[1], s[2], ba_u8]) * ba64;
-                                    for d in dst_row[dpos..dpos + byte_len].chunks_exact_mut(4) {
-                                        blend_over_swar(d, sp, inv_ba64);
-                                    }
-                                } else if s3 != 0 {
-                                    let sa = div255(u32::from(s3) * ba);
-                                    if sa != 0 {
+                            } else if untinted {
+                                for &(soff, rlen) in runs {
+                                    let byte_len = usize::from(rlen) * 4;
+                                    let s = &src_row[soff as usize..soff as usize + 4];
+                                    let sa = s[3];
+                                    if !blend_enabled || sa == 255 {
+                                        fill_rgba(
+                                            &mut dst_row[dpos..dpos + byte_len],
+                                            [s[0], s[1], s[2], sa],
+                                        );
+                                    } else if sa != 0 {
                                         let a64 = u64::from(sa);
                                         let sp = rgba_to_lanes([s[0], s[1], s[2], sa]) * a64;
                                         let inv = 255 - a64;
@@ -2083,46 +2253,82 @@ impl Canvas {
                                             blend_over_swar(d, sp, inv);
                                         }
                                     }
+                                    dpos += byte_len;
                                 }
-                                dpos += byte_len;
-                            }
-                        } else {
-                            for &(soff, rlen) in runs {
-                                let byte_len = usize::from(rlen) * 4;
-                                let s = &src_row[soff as usize..soff as usize + 4];
-                                let s3 = s[3];
-                                if !(blend_enabled && s3 == 0) {
-                                    let sa = if ba_u8 == 255 {
-                                        s3
+                            } else if rgb_white {
+                                for &(soff, rlen) in runs {
+                                    let byte_len = usize::from(rlen) * 4;
+                                    let s = &src_row[soff as usize..soff as usize + 4];
+                                    let s3 = s[3];
+                                    if !blend_enabled {
+                                        let sa = if s3 == 255 {
+                                            ba_u8
+                                        } else {
+                                            div255(u32::from(s3) * ba)
+                                        };
+                                        fill_rgba(
+                                            &mut dst_row[dpos..dpos + byte_len],
+                                            [s[0], s[1], s[2], sa],
+                                        );
                                     } else if s3 == 255 {
-                                        ba_u8
-                                    } else {
-                                        div255(u32::from(s3) * ba)
-                                    };
-                                    if !blend_enabled || sa == 255 {
-                                        let px = [
-                                            div255(u32::from(s[0]) * br),
-                                            div255(u32::from(s[1]) * bg),
-                                            div255(u32::from(s[2]) * bb),
-                                            sa,
-                                        ];
-                                        fill_rgba(&mut dst_row[dpos..dpos + byte_len], px);
-                                    } else if sa != 0 {
-                                        let sr = div255(u32::from(s[0]) * br);
-                                        let sg = div255(u32::from(s[1]) * bg);
-                                        let sb = div255(u32::from(s[2]) * bb);
-                                        let a64 = u64::from(sa);
-                                        let sp = rgba_to_lanes([sr, sg, sb, sa]) * a64;
-                                        let inv = 255 - a64;
+                                        let sp = rgba_to_lanes([s[0], s[1], s[2], ba_u8]) * ba64;
                                         for d in dst_row[dpos..dpos + byte_len].chunks_exact_mut(4)
                                         {
-                                            blend_over_swar(d, sp, inv);
+                                            blend_over_swar(d, sp, inv_ba64);
+                                        }
+                                    } else if s3 != 0 {
+                                        let sa = div255(u32::from(s3) * ba);
+                                        if sa != 0 {
+                                            let a64 = u64::from(sa);
+                                            let sp = rgba_to_lanes([s[0], s[1], s[2], sa]) * a64;
+                                            let inv = 255 - a64;
+                                            for d in
+                                                dst_row[dpos..dpos + byte_len].chunks_exact_mut(4)
+                                            {
+                                                blend_over_swar(d, sp, inv);
+                                            }
                                         }
                                     }
+                                    dpos += byte_len;
                                 }
-                                dpos += byte_len;
+                            } else {
+                                for &(soff, rlen) in runs {
+                                    let byte_len = usize::from(rlen) * 4;
+                                    let s = &src_row[soff as usize..soff as usize + 4];
+                                    let s3 = s[3];
+                                    if !(blend_enabled && s3 == 0) {
+                                        let sa = if ba_u8 == 255 {
+                                            s3
+                                        } else if s3 == 255 {
+                                            ba_u8
+                                        } else {
+                                            div255(u32::from(s3) * ba)
+                                        };
+                                        if !blend_enabled || sa == 255 {
+                                            let px = [
+                                                div255(u32::from(s[0]) * br),
+                                                div255(u32::from(s[1]) * bg),
+                                                div255(u32::from(s[2]) * bb),
+                                                sa,
+                                            ];
+                                            fill_rgba(&mut dst_row[dpos..dpos + byte_len], px);
+                                        } else if sa != 0 {
+                                            let sr = div255(u32::from(s[0]) * br);
+                                            let sg = div255(u32::from(s[1]) * bg);
+                                            let sb = div255(u32::from(s[2]) * bb);
+                                            let a64 = u64::from(sa);
+                                            let sp = rgba_to_lanes([sr, sg, sb, sa]) * a64;
+                                            let inv = 255 - a64;
+                                            for d in
+                                                dst_row[dpos..dpos + byte_len].chunks_exact_mut(4)
+                                            {
+                                                blend_over_swar(d, sp, inv);
+                                            }
+                                        }
+                                    }
+                                    dpos += byte_len;
+                                }
                             }
-                        }
                         }
                     };
                     if area_px >= 65_536 && ys_len >= 48 {
@@ -2150,82 +2356,114 @@ impl Canvas {
                 };
                 let process_scaled_rows = |r_start: usize, r_end: usize| {
                     for ri in r_start..r_end {
-                    let y = y_start + ri as i32;
-                    let Some(py) = row_py(y) else {
-                        continue;
-                    };
-                    let srow_start = py * src_stride * 4;
-                    let src_row = &src_rgba[srow_start..srow_start + src_stride * 4];
-                    let drow_start = ((y as usize) * dst_stride + dx0) * 4;
-                    // SAFETY: Every `ri` maps to a strictly distinct `y` row.
-                    let dst_row = unsafe { dst_raw.row_slice_mut(drow_start, count * 4) };
-                    let mut px_fp = px_start_fp;
-                    if add_blend {
-                        for d in dst_row.chunks_exact_mut(4) {
-                            let px = (px_fp >> 16).clamp(sx_min, sx_max) as usize * 4;
-                            px_fp += dpx_dx;
-                            let s = &src_row[px..px + 4];
-                            if s[3] == 0 {
-                                continue;
-                            }
-                            let sa = if ba_u8 == 255 {
-                                s[3]
-                            } else if s[3] == 255 {
-                                ba_u8
-                            } else {
-                                div255(u32::from(s[3]) * ba)
-                            };
-                            if sa == 0 {
-                                continue;
-                            }
-                            let a = u32::from(sa);
-                            let (sr, sg, sb) = if rgb_white {
-                                (u32::from(s[0]), u32::from(s[1]), u32::from(s[2]))
-                            } else {
-                                (
-                                    u32::from(div255(u32::from(s[0]) * br)),
-                                    u32::from(div255(u32::from(s[1]) * bg)),
-                                    u32::from(div255(u32::from(s[2]) * bb)),
-                                )
-                            };
-                            d[0] = d[0].saturating_add(div255(sr * a));
-                            d[1] = d[1].saturating_add(div255(sg * a));
-                            d[2] = d[2].saturating_add(div255(sb * a));
-                            d[3] = d[3].saturating_add(div255(a * a));
-                        }
-                    } else if untinted {
-                        for d in dst_row.chunks_exact_mut(4) {
-                            let px = (px_fp >> 16).clamp(sx_min, sx_max) as usize * 4;
-                            px_fp += dpx_dx;
-                            let s = &src_row[px..px + 4];
-                            let sa = s[3];
-                            if blend_enabled && sa == 0 {
-                                continue;
-                            }
-                            if !blend_enabled || sa == 255 {
-                                d.copy_from_slice(s);
-                            } else {
-                                let a64 = u64::from(sa);
-                                let sp = rgba_to_lanes([s[0], s[1], s[2], sa]) * a64;
-                                blend_over_swar(d, sp, 255 - a64);
-                            }
-                        }
-                    } else if rgb_white {
-                        if blend_enabled && sx_in_bounds {
+                        let y = y_start + ri as i32;
+                        let Some(py) = row_py(y) else {
+                            continue;
+                        };
+                        let srow_start = py * src_stride * 4;
+                        let src_row = &src_rgba[srow_start..srow_start + src_stride * 4];
+                        let drow_start = ((y as usize) * dst_stride + dx0) * 4;
+                        // SAFETY: Every `ri` maps to a strictly distinct `y` row.
+                        let dst_row = unsafe { dst_raw.row_slice_mut(drow_start, count * 4) };
+                        let mut px_fp = px_start_fp;
+                        if add_blend {
                             for d in dst_row.chunks_exact_mut(4) {
-                                let px = (px_fp >> 16) as usize * 4;
+                                let px = (px_fp >> 16).clamp(sx_min, sx_max) as usize * 4;
                                 px_fp += dpx_dx;
                                 let s = &src_row[px..px + 4];
-                                let s3 = s[3];
-                                if s3 == 255 {
-                                    let sp = rgba_to_lanes([s[0], s[1], s[2], ba_u8]) * ba64;
-                                    blend_over_swar(d, sp, inv_ba64);
-                                } else if s3 != 0 {
-                                    let sa = div255(u32::from(s3) * ba);
-                                    if sa != 0 {
-                                        let a64 = u64::from(sa);
-                                        let sp = rgba_to_lanes([s[0], s[1], s[2], sa]) * a64;
-                                        blend_over_swar(d, sp, 255 - a64);
+                                if s[3] == 0 {
+                                    continue;
+                                }
+                                let sa = if ba_u8 == 255 {
+                                    s[3]
+                                } else if s[3] == 255 {
+                                    ba_u8
+                                } else {
+                                    div255(u32::from(s[3]) * ba)
+                                };
+                                if sa == 0 {
+                                    continue;
+                                }
+                                let a = u32::from(sa);
+                                let (sr, sg, sb) = if rgb_white {
+                                    (u32::from(s[0]), u32::from(s[1]), u32::from(s[2]))
+                                } else {
+                                    (
+                                        u32::from(div255(u32::from(s[0]) * br)),
+                                        u32::from(div255(u32::from(s[1]) * bg)),
+                                        u32::from(div255(u32::from(s[2]) * bb)),
+                                    )
+                                };
+                                d[0] = d[0].saturating_add(div255(sr * a));
+                                d[1] = d[1].saturating_add(div255(sg * a));
+                                d[2] = d[2].saturating_add(div255(sb * a));
+                                d[3] = d[3].saturating_add(div255(a * a));
+                            }
+                        } else if untinted {
+                            for d in dst_row.chunks_exact_mut(4) {
+                                let px = (px_fp >> 16).clamp(sx_min, sx_max) as usize * 4;
+                                px_fp += dpx_dx;
+                                let s = &src_row[px..px + 4];
+                                let sa = s[3];
+                                if blend_enabled && sa == 0 {
+                                    continue;
+                                }
+                                if !blend_enabled || sa == 255 {
+                                    d.copy_from_slice(s);
+                                } else {
+                                    let a64 = u64::from(sa);
+                                    let sp = rgba_to_lanes([s[0], s[1], s[2], sa]) * a64;
+                                    blend_over_swar(d, sp, 255 - a64);
+                                }
+                            }
+                        } else if rgb_white {
+                            if blend_enabled && sx_in_bounds {
+                                for d in dst_row.chunks_exact_mut(4) {
+                                    let px = (px_fp >> 16) as usize * 4;
+                                    px_fp += dpx_dx;
+                                    let s = &src_row[px..px + 4];
+                                    let s3 = s[3];
+                                    if s3 == 255 {
+                                        let sp = rgba_to_lanes([s[0], s[1], s[2], ba_u8]) * ba64;
+                                        blend_over_swar(d, sp, inv_ba64);
+                                    } else if s3 != 0 {
+                                        let sa = div255(u32::from(s3) * ba);
+                                        if sa != 0 {
+                                            let a64 = u64::from(sa);
+                                            let sp = rgba_to_lanes([s[0], s[1], s[2], sa]) * a64;
+                                            blend_over_swar(d, sp, 255 - a64);
+                                        }
+                                    }
+                                }
+                            } else {
+                                for d in dst_row.chunks_exact_mut(4) {
+                                    let px = (px_fp >> 16).clamp(sx_min, sx_max) as usize * 4;
+                                    px_fp += dpx_dx;
+                                    let s = &src_row[px..px + 4];
+                                    let s3 = s[3];
+                                    if blend_enabled && s3 == 0 {
+                                        continue;
+                                    }
+                                    if !blend_enabled {
+                                        let sa = if s3 == 255 {
+                                            ba_u8
+                                        } else {
+                                            div255(u32::from(s3) * ba)
+                                        };
+                                        d[0] = s[0];
+                                        d[1] = s[1];
+                                        d[2] = s[2];
+                                        d[3] = sa;
+                                    } else if s3 == 255 {
+                                        let sp = rgba_to_lanes([s[0], s[1], s[2], ba_u8]) * ba64;
+                                        blend_over_swar(d, sp, inv_ba64);
+                                    } else {
+                                        let sa = div255(u32::from(s3) * ba);
+                                        if sa != 0 {
+                                            let a64 = u64::from(sa);
+                                            let sp = rgba_to_lanes([s[0], s[1], s[2], sa]) * a64;
+                                            blend_over_swar(d, sp, 255 - a64);
+                                        }
                                     }
                                 }
                             }
@@ -2234,66 +2472,34 @@ impl Canvas {
                                 let px = (px_fp >> 16).clamp(sx_min, sx_max) as usize * 4;
                                 px_fp += dpx_dx;
                                 let s = &src_row[px..px + 4];
-                                let s3 = s[3];
-                                if blend_enabled && s3 == 0 {
+                                if blend_enabled && s[3] == 0 {
                                     continue;
                                 }
-                                if !blend_enabled {
-                                    let sa = if s3 == 255 {
-                                        ba_u8
-                                    } else {
-                                        div255(u32::from(s3) * ba)
-                                    };
-                                    d[0] = s[0];
-                                    d[1] = s[1];
-                                    d[2] = s[2];
-                                    d[3] = sa;
-                                } else if s3 == 255 {
-                                    let sp = rgba_to_lanes([s[0], s[1], s[2], ba_u8]) * ba64;
-                                    blend_over_swar(d, sp, inv_ba64);
+                                let sa = if ba_u8 == 255 {
+                                    s[3]
+                                } else if s[3] == 255 {
+                                    ba_u8
                                 } else {
-                                    let sa = div255(u32::from(s3) * ba);
-                                    if sa != 0 {
-                                        let a64 = u64::from(sa);
-                                        let sp = rgba_to_lanes([s[0], s[1], s[2], sa]) * a64;
-                                        blend_over_swar(d, sp, 255 - a64);
-                                    }
+                                    div255(u32::from(s[3]) * ba)
+                                };
+                                if blend_enabled && sa == 0 {
+                                    continue;
+                                }
+                                let sr = div255(u32::from(s[0]) * br);
+                                let sg = div255(u32::from(s[1]) * bg);
+                                let sb = div255(u32::from(s[2]) * bb);
+                                if !blend_enabled || sa == 255 {
+                                    d[0] = sr;
+                                    d[1] = sg;
+                                    d[2] = sb;
+                                    d[3] = sa;
+                                } else {
+                                    let a64 = u64::from(sa);
+                                    let sp = rgba_to_lanes([sr, sg, sb, sa]) * a64;
+                                    blend_over_swar(d, sp, 255 - a64);
                                 }
                             }
                         }
-                    } else {
-                        for d in dst_row.chunks_exact_mut(4) {
-                            let px = (px_fp >> 16).clamp(sx_min, sx_max) as usize * 4;
-                            px_fp += dpx_dx;
-                            let s = &src_row[px..px + 4];
-                            if blend_enabled && s[3] == 0 {
-                                continue;
-                            }
-                            let sa = if ba_u8 == 255 {
-                                s[3]
-                            } else if s[3] == 255 {
-                                ba_u8
-                            } else {
-                                div255(u32::from(s[3]) * ba)
-                            };
-                            if blend_enabled && sa == 0 {
-                                continue;
-                            }
-                            let sr = div255(u32::from(s[0]) * br);
-                            let sg = div255(u32::from(s[1]) * bg);
-                            let sb = div255(u32::from(s[2]) * bb);
-                            if !blend_enabled || sa == 255 {
-                                d[0] = sr;
-                                d[1] = sg;
-                                d[2] = sb;
-                                d[3] = sa;
-                            } else {
-                                let a64 = u64::from(sa);
-                                let sp = rgba_to_lanes([sr, sg, sb, sa]) * a64;
-                                blend_over_swar(d, sp, 255 - a64);
-                            }
-                        }
-                    }
                     }
                 };
                 if area_px >= 65_536 && ys_len >= 48 {
@@ -2404,7 +2610,9 @@ impl Canvas {
                                         } else {
                                             div255(u32::from(sa) * ba)
                                         };
-                                        if (!alpha_test || a > alpha_ref) && !((normal_blend || add_blend) && a == 0) {
+                                        if (!alpha_test || a > alpha_ref)
+                                            && !((normal_blend || add_blend) && a == 0)
+                                        {
                                             let (r, g, b) = if let Some([fr, fg, fb]) = solid_fog {
                                                 (fr, fg, fb)
                                             } else if untinted_rgb {
@@ -2433,14 +2641,22 @@ impl Canvas {
                                                     d[3] = a;
                                                 } else {
                                                     let rgba = [r, g, b, a];
-                                                    blend_dest_alpha_swar(d, rgba_to_lanes(rgba), rgba);
+                                                    blend_dest_alpha_swar(
+                                                        d,
+                                                        rgba_to_lanes(rgba),
+                                                        rgba,
+                                                    );
                                                 }
                                             } else if add_blend {
                                                 let a32 = u32::from(a);
-                                                d[0] = d[0].saturating_add(div255(u32::from(r) * a32));
-                                                d[1] = d[1].saturating_add(div255(u32::from(g) * a32));
-                                                d[2] = d[2].saturating_add(div255(u32::from(b) * a32));
-                                                d[3] = d[3].saturating_add(div255(u32::from(a) * a32));
+                                                d[0] =
+                                                    d[0].saturating_add(div255(u32::from(r) * a32));
+                                                d[1] =
+                                                    d[1].saturating_add(div255(u32::from(g) * a32));
+                                                d[2] =
+                                                    d[2].saturating_add(div255(u32::from(b) * a32));
+                                                d[3] =
+                                                    d[3].saturating_add(div255(u32::from(a) * a32));
                                             } else if a == 255 {
                                                 d[0] = r;
                                                 d[1] = g;
@@ -2471,8 +2687,7 @@ impl Canvas {
         }
 
         for y in ys {
-            if let Some((lo, hi)) =
-                clip_affine_span(row_lx, dlx_dx, dw, row_ly, dly_dx, dh, count)
+            if let Some((lo, hi)) = clip_affine_span(row_lx, dlx_dx, dw, row_ly, dly_dx, dh, count)
             {
                 let f_lo = lo as f64;
                 let mut lx = row_lx + f_lo * dlx_dx;
@@ -2493,10 +2708,7 @@ impl Canvas {
                                     sample
                                 } else {
                                     let b = if has_grad {
-                                        style
-                                            .gradient
-                                            .unwrap()
-                                            .rgba([dx + lx, dy + ly], blend[3])
+                                        style.gradient.unwrap().rgba([dx + lx, dy + ly], blend[3])
                                     } else {
                                         blend
                                     };

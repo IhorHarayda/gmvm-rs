@@ -55,10 +55,7 @@ pub fn blend_dest_alpha_swar(d: &mut [u8], s_lanes: u64, src_rgba: [u8; 4]) {
     }
     let da64 = u64::from(da);
     let inv64 = 255 - da64;
-    let dst = u64::from(d[0])
-        | (u64::from(d[1]) << 16)
-        | (u64::from(d[2]) << 32)
-        | (da64 << 48);
+    let dst = u64::from(d[0]) | (u64::from(d[1]) << 16) | (u64::from(d[2]) << 32) | (da64 << 48);
     let res = div255_x4(s_lanes * da64 + dst * inv64);
     d[0] = res as u8;
     d[1] = (res >> 16) as u8;
@@ -194,7 +191,12 @@ impl RasterState {
             blend_over_swar(destination, s_premul, 255 - a64);
             return;
         }
-        let old: [u8; 4] = [destination[0], destination[1], destination[2], destination[3]];
+        let old: [u8; 4] = [
+            destination[0],
+            destination[1],
+            destination[2],
+            destination[3],
+        ];
         for i in 0..4 {
             if !self.color_mask[i] {
                 continue;
@@ -345,10 +347,8 @@ mod tests {
             (127, 128, 32512, 65025),
             (255 * 17, 255 * 128, 255 * 254, 1),
         ] {
-            let packed = u64::from(a)
-                | (u64::from(b) << 16)
-                | (u64::from(c) << 32)
-                | (u64::from(d) << 48);
+            let packed =
+                u64::from(a) | (u64::from(b) << 16) | (u64::from(c) << 32) | (u64::from(d) << 48);
             let res = div255_x4(packed);
             assert_eq!(res as u8, div255(a));
             assert_eq!((res >> 16) as u8, div255(b));

@@ -12,7 +12,7 @@ use std::process::{Child, Command, Stdio};
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(not(target_arch = "wasm32"))]
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, mpsc};
 #[cfg(not(target_arch = "wasm32"))]
 use std::thread::{self, JoinHandle};
 
@@ -159,9 +159,8 @@ impl DesktopAudioDecoder {
                         let aligned = total & !7;
                         samples.clear();
                         for chunk in raw[..aligned].chunks_exact(4) {
-                            samples.push(f32::from_le_bytes([
-                                chunk[0], chunk[1], chunk[2], chunk[3],
-                            ]));
+                            samples
+                                .push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
                         }
                         carry = total - aligned;
                         if carry > 0 {
@@ -399,14 +398,20 @@ impl VideoState {
                     next.frame_index = (start_sec * self.fps).floor().max(0.0) as u64;
                     self.decoder = Some(next);
                     if let Some(out) = self.audio_output.as_ref() {
-                        out.video_reset(SAMPLE_RATE, self.volume, self.status != VIDEO_STATUS_PLAYING);
-                        self.audio_decoder = DesktopAudioDecoder::spawn(path, start_sec, out.clone());
+                        out.video_reset(
+                            SAMPLE_RATE,
+                            self.volume,
+                            self.status != VIDEO_STATUS_PLAYING,
+                        );
+                        self.audio_decoder =
+                            DesktopAudioDecoder::spawn(path, start_sec, out.clone());
                     }
                 }
             }
         }
         #[cfg(target_arch = "wasm32")]
-        self.pending_commands.push_back(format!("seek:{clamped:.2}"));
+        self.pending_commands
+            .push_back(format!("seek:{clamped:.2}"));
     }
 
     pub fn draw_status(&self) -> i32 {
@@ -483,7 +488,8 @@ impl VideoState {
                     self.position_ms = 0.0;
                     if let Some(out) = self.audio_output.as_ref() {
                         out.video_reset(SAMPLE_RATE, self.volume, true);
-                        self.audio_decoder = DesktopAudioDecoder::spawn(path.clone(), 0.0, out.clone());
+                        self.audio_decoder =
+                            DesktopAudioDecoder::spawn(path.clone(), 0.0, out.clone());
                     }
                     if let Some(mut restarted) = DesktopDecoder::spawn(path, w, h, 0.0) {
                         if let Some(Ok(frame)) = restarted.rx.as_ref().map(|rx| rx.recv()) {

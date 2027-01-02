@@ -1,5 +1,5 @@
-use std::cell::RefCell;
 use crate::shaders::LUT512_TABLES;
+use std::cell::RefCell;
 
 const LUT512_CACHE_LEN: usize = 8192;
 

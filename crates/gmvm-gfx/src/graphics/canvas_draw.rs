@@ -177,9 +177,7 @@ impl Canvas {
             let w = self.width as usize;
             let sw = source.width as usize;
             let sh = source.height as usize;
-            let sx_lut: Vec<usize> = (0..w)
-                .map(|x| ((2 * x + 1) * sw / (2 * w)) * 4)
-                .collect();
+            let sx_lut: Vec<usize> = (0..w).map(|x| ((2 * x + 1) * sw / (2 * w)) * 4).collect();
             for y in 0..self.height as usize {
                 let srow = ((2 * y + 1) * sh / (2 * self.height as usize)) * sw * 4;
                 let drow = y * w * 4;
@@ -537,7 +535,8 @@ impl Canvas {
                         let v1 = f64::from(colors[1][ch]);
                         let v2 = f64::from(colors[2][ch]);
                         cf[ch] = ((w[0] * v0 + w[1] * v1 + w[2] * v2) * inv_area) as f32;
-                        dcf[ch] = ((dw_dx[0] * v0 + dw_dx[1] * v1 + dw_dx[2] * v2) * inv_area) as f32;
+                        dcf[ch] =
+                            ((dw_dx[0] * v0 + dw_dx[1] * v1 + dw_dx[2] * v2) * inv_area) as f32;
                     }
                     if !raster.blend {
                         for d in dst_slice.chunks_exact_mut(4) {
@@ -550,8 +549,13 @@ impl Canvas {
                                 d[2] = cf[2].clamp(0.0, 255.0).round() as u8;
                                 d[3] = cf[3].clamp(0.0, 255.0).round() as u8;
                             }
-                            w[0] += dw_dx[0]; w[1] += dw_dx[1]; w[2] += dw_dx[2];
-                            cf[0] += dcf[0]; cf[1] += dcf[1]; cf[2] += dcf[2]; cf[3] += dcf[3];
+                            w[0] += dw_dx[0];
+                            w[1] += dw_dx[1];
+                            w[2] += dw_dx[2];
+                            cf[0] += dcf[0];
+                            cf[1] += dcf[1];
+                            cf[2] += dcf[2];
+                            cf[3] += dcf[3];
                         }
                     } else if add_blend {
                         for d in dst_slice.chunks_exact_mut(4) {
@@ -570,8 +574,13 @@ impl Canvas {
                                     d[3] = d[3].saturating_add(div255(a * a));
                                 }
                             }
-                            w[0] += dw_dx[0]; w[1] += dw_dx[1]; w[2] += dw_dx[2];
-                            cf[0] += dcf[0]; cf[1] += dcf[1]; cf[2] += dcf[2]; cf[3] += dcf[3];
+                            w[0] += dw_dx[0];
+                            w[1] += dw_dx[1];
+                            w[2] += dw_dx[2];
+                            cf[0] += dcf[0];
+                            cf[1] += dcf[1];
+                            cf[2] += dcf[2];
+                            cf[3] += dcf[3];
                         }
                     } else {
                         for d in dst_slice.chunks_exact_mut(4) {
@@ -595,8 +604,13 @@ impl Canvas {
                                     }
                                 }
                             }
-                            w[0] += dw_dx[0]; w[1] += dw_dx[1]; w[2] += dw_dx[2];
-                            cf[0] += dcf[0]; cf[1] += dcf[1]; cf[2] += dcf[2]; cf[3] += dcf[3];
+                            w[0] += dw_dx[0];
+                            w[1] += dw_dx[1];
+                            w[2] += dw_dx[2];
+                            cf[0] += dcf[0];
+                            cf[1] += dcf[1];
+                            cf[2] += dcf[2];
+                            cf[3] += dcf[3];
                         }
                     }
                 } else {
@@ -627,14 +641,7 @@ impl Canvas {
         }
     }
 
-    pub fn rectangle(
-        &mut self,
-        a: [f64; 2],
-        b: [f64; 2],
-        outline: bool,
-        color: Color,
-        alpha: f64,
-    ) {
+    pub fn rectangle(&mut self, a: [f64; 2], b: [f64; 2], outline: bool, color: Color, alpha: f64) {
         if outline {
             let c = [a[0], b[1]];
             let d = [b[0], a[1]];
@@ -776,9 +783,14 @@ impl Canvas {
             let dest_alpha_blend = self.raster.blend && self.raster.is_dest_alpha_blend();
             let subtract_blend = self.raster.blend && self.raster.is_subtract_blend();
             let vertical_grad = colors[0] == colors[1] && colors[3] == colors[2];
-            let horizontal_grad = !vertical_grad && colors[0] == colors[3] && colors[1] == colors[2];
+            let horizontal_grad =
+                !vertical_grad && colors[0] == colors[3] && colors[1] == colors[2];
             if (vertical_grad || horizontal_grad)
-                && (!self.raster.blend || normal_blend || add_blend || dest_alpha_blend || subtract_blend)
+                && (!self.raster.blend
+                    || normal_blend
+                    || add_blend
+                    || dest_alpha_blend
+                    || subtract_blend)
                 && self.projection.axis_aligned_inverse().is_some()
             {
                 let p0 = self.projection.to_device([l, t]);
@@ -919,36 +931,50 @@ impl Canvas {
                                 if !row_bytes.is_empty() {
                                     slice.copy_from_slice(&row_bytes);
                                 } else {
-                                    for (&rgba, px) in row_cols.iter().zip(slice.chunks_exact_mut(4)) {
+                                    for (&rgba, px) in
+                                        row_cols.iter().zip(slice.chunks_exact_mut(4))
+                                    {
                                         if alpha_test && rgba[3] <= alpha_ref {
                                             continue;
                                         }
-                                        if !self.raster.blend
-                                            || (normal_blend && rgba[3] == 255)
-                                        {
+                                        if !self.raster.blend || (normal_blend && rgba[3] == 255) {
                                             px.copy_from_slice(&rgba);
                                         } else if dest_alpha_blend {
                                             blend_dest_alpha_swar(px, rgba_to_lanes(rgba), rgba);
                                         } else if subtract_blend {
-                                            px[0] = div255(u32::from(px[0]) * (255 - u32::from(rgba[0])));
-                                            px[1] = div255(u32::from(px[1]) * (255 - u32::from(rgba[1])));
-                                            px[2] = div255(u32::from(px[2]) * (255 - u32::from(rgba[2])));
-                                            px[3] = div255(u32::from(px[3]) * (255 - u32::from(rgba[3])));
+                                            px[0] = div255(
+                                                u32::from(px[0]) * (255 - u32::from(rgba[0])),
+                                            );
+                                            px[1] = div255(
+                                                u32::from(px[1]) * (255 - u32::from(rgba[1])),
+                                            );
+                                            px[2] = div255(
+                                                u32::from(px[2]) * (255 - u32::from(rgba[2])),
+                                            );
+                                            px[3] = div255(
+                                                u32::from(px[3]) * (255 - u32::from(rgba[3])),
+                                            );
                                         } else if add_blend {
                                             if rgba[3] != 0 {
                                                 let a_val = u32::from(rgba[3]);
-                                                px[0] = px[0]
-                                                    .saturating_add(div255(u32::from(rgba[0]) * a_val));
-                                                px[1] = px[1]
-                                                    .saturating_add(div255(u32::from(rgba[1]) * a_val));
-                                                px[2] = px[2]
-                                                    .saturating_add(div255(u32::from(rgba[2]) * a_val));
-                                                px[3] =
-                                                    px[3].saturating_add(div255(a_val * a_val));
+                                                px[0] = px[0].saturating_add(div255(
+                                                    u32::from(rgba[0]) * a_val,
+                                                ));
+                                                px[1] = px[1].saturating_add(div255(
+                                                    u32::from(rgba[1]) * a_val,
+                                                ));
+                                                px[2] = px[2].saturating_add(div255(
+                                                    u32::from(rgba[2]) * a_val,
+                                                ));
+                                                px[3] = px[3].saturating_add(div255(a_val * a_val));
                                             }
                                         } else if rgba[3] != 0 {
                                             let a64 = u64::from(rgba[3]);
-                                            blend_over_swar(px, rgba_to_lanes(rgba) * a64, 255 - a64);
+                                            blend_over_swar(
+                                                px,
+                                                rgba_to_lanes(rgba) * a64,
+                                                255 - a64,
+                                            );
                                         }
                                     }
                                 }
@@ -1109,8 +1135,16 @@ impl Canvas {
             }
         }
 
-        let inv_w = if (r - l).abs() > 1e-9 { 1.0 / (r - l) } else { 0.0 };
-        let inv_h = if (bot - t).abs() > 1e-9 { 1.0 / (bot - t) } else { 0.0 };
+        let inv_w = if (r - l).abs() > 1e-9 {
+            1.0 / (r - l)
+        } else {
+            0.0
+        };
+        let inv_h = if (bot - t).abs() > 1e-9 {
+            1.0 / (bot - t)
+        } else {
+            0.0
+        };
         for y in ys {
             let fy = f64::from(y) + 0.5;
             for x in xs.clone() {
@@ -1190,7 +1224,12 @@ impl Canvas {
             && !raster.alpha_test
             && raster.fog.is_none()
             && (full_mask || rgb_only_mask)
-            && (normal_blend || add_blend || multiply_blend || subtract_blend || replace_blend || !raster.blend)
+            && (normal_blend
+                || add_blend
+                || multiply_blend
+                || subtract_blend
+                || replace_blend
+                || !raster.blend)
         {
             if let Some([ia, id, itx, ity]) = self.projection.axis_aligned_inverse() {
                 if ia != 0.0 && xs.start < xs.end && ys.start < ys.end {
@@ -1229,189 +1268,230 @@ impl Canvas {
                     };
                     let process_rows = |r_start: usize, r_end: usize| {
                         for ri in r_start..r_end {
-                        let y = y_start + ri as i32;
-                        let v = (f64::from(y) + 0.5) * id + ity;
-                        let dy2 = (v - center[1]).powi(2);
-                        if dy2 > outer {
-                            continue;
-                        }
-                        let half_dx = (outer - dy2).sqrt();
-                        let x_a = (center[0] - half_dx - itx) * inv_ia - 0.5;
-                        let x_b = (center[0] + half_dx - itx) * inv_ia - 0.5;
-                        let (xf_lo, xf_hi) = if x_a <= x_b { (x_a, x_b) } else { (x_b, x_a) };
-                        let mut x0 = (xf_lo.floor() as i32 - 1).max(xs.start);
-                        let mut x1 = (xf_hi.ceil() as i32 + 2).min(xs.end);
-                        while x0 < x1 {
-                            let u = (f64::from(x0) + 0.5) * ia + itx;
-                            if (u - center[0]).powi(2) + dy2 <= outer {
-                                break;
-                            }
-                            x0 += 1;
-                        }
-                        while x1 > x0 {
-                            let u = (f64::from(x1 - 1) + 0.5) * ia + itx;
-                            if (u - center[0]).powi(2) + dy2 <= outer {
-                                break;
-                            }
-                            x1 -= 1;
-                        }
-                        if x0 >= x1 {
-                            continue;
-                        }
-                        let row_start = (y as usize * stride + x0 as usize) * 4;
-                        // SAFETY: Every `ri` maps to a strictly distinct `y` row.
-                        let dst = unsafe { dst_raw.row_slice_mut(row_start, (x1 - x0) as usize * 4) };
-                        if uniform {
-                            if !raster.blend || replace_blend || (normal_blend && c0[3] == 255) {
-                                if full_mask {
-                                    fill_rgba(dst, c0);
-                                } else {
-                                    for d in dst.chunks_exact_mut(4) {
-                                        d[0] = c0[0];
-                                        d[1] = c0[1];
-                                        d[2] = c0[2];
-                                    }
-                                }
-                            } else if normal_blend {
-                                for d in dst.chunks_exact_mut(4) {
-                                    let old_a = d[3];
-                                    blend_over_swar(d, c0_sp, c0_inv);
-                                    if rgb_only_mask {
-                                        d[3] = old_a;
-                                    }
-                                }
-                            } else if multiply_blend || subtract_blend {
-                                let mr = if subtract_blend { 255 - u32::from(c0[0]) } else { u32::from(c0[0]) };
-                                let mg = if subtract_blend { 255 - u32::from(c0[1]) } else { u32::from(c0[1]) };
-                                let mb = if subtract_blend { 255 - u32::from(c0[2]) } else { u32::from(c0[2]) };
-                                let ma = if subtract_blend { 255 - u32::from(c0[3]) } else { u32::from(c0[3]) };
-                                if mr == 0 && mg == 0 && mb == 0 && (!full_mask || ma == 0) {
-                                    if full_mask {
-                                        dst.fill(0);
-                                    } else {
-                                        for d in dst.chunks_exact_mut(4) {
-                                            d[0] = 0; d[1] = 0; d[2] = 0;
-                                        }
-                                    }
-                                } else {
-                                    for d in dst.chunks_exact_mut(4) {
-                                        if d == [0, 0, 0, 0] {
-                                            continue;
-                                        }
-                                        d[0] = div255(u32::from(d[0]) * mr);
-                                        d[1] = div255(u32::from(d[1]) * mg);
-                                        d[2] = div255(u32::from(d[2]) * mb);
-                                        if full_mask {
-                                            d[3] = div255(u32::from(d[3]) * ma);
-                                        }
-                                    }
-                                }
-                            } else {
-                                for d in dst.chunks_exact_mut(4) {
-                                    d[0] = d[0].saturating_add(c0_add[0]);
-                                    d[1] = d[1].saturating_add(c0_add[1]);
-                                    d[2] = d[2].saturating_add(c0_add[2]);
-                                    if full_mask {
-                                        d[3] = d[3].saturating_add(c0_add[3]);
-                                    }
-                                }
-                            }
-                        } else {
-                            let dy2_f = dy2 as f32;
-                            let mut du = ((f64::from(x0) + 0.5) * ia + itx - center[0]) as f32;
-                            let du_step = ia as f32;
-                            if multiply_blend || subtract_blend {
-                                let (c0r0, c0g0, c0b0, c0a0) = if subtract_blend {
-                                    (255.0 - c0_f[0], 255.0 - c0_f[1], 255.0 - c0_f[2], 255.0 - c0_f[3])
-                                } else {
-                                    (c0_f[0], c0_f[1], c0_f[2], c0_f[3])
-                                };
-                                let (dcr0, dcg0, dcb0, dca0) = if subtract_blend {
-                                    (-dc_f[0], -dc_f[1], -dc_f[2], -dc_f[3])
-                                } else {
-                                    (dc_f[0], dc_f[1], dc_f[2], dc_f[3])
-                                };
-                                let mul_a = full_mask && !(c0[3] == c1[3] && ((subtract_blend && c0[3] == 0) || (!subtract_blend && c0[3] == 255)));
-                                if c0[0] == c0[1] && c0[1] == c0[2] && c1[0] == c1[1] && c1[1] == c1[2] && !mul_a {
-                                    for d in dst.chunks_exact_mut(4) {
-                                        if (d[0] | d[1] | d[2]) != 0 {
-                                            let t = (du * du + dy2_f).sqrt() * inv_r;
-                                            let m = ((c0r0 + dcr0 * t).clamp(0.0, 255.0) + 0.5) as u32;
-                                            d[0] = div255(u32::from(d[0]) * m);
-                                            d[1] = div255(u32::from(d[1]) * m);
-                                            d[2] = div255(u32::from(d[2]) * m);
-                                        }
-                                        du += du_step;
-                                    }
-                                } else if !mul_a {
-                                    for d in dst.chunks_exact_mut(4) {
-                                        if (d[0] | d[1] | d[2]) != 0 {
-                                            let t = (du * du + dy2_f).sqrt() * inv_r;
-                                            let r = ((c0r0 + dcr0 * t).clamp(0.0, 255.0) + 0.5) as u32;
-                                            let g = ((c0g0 + dcg0 * t).clamp(0.0, 255.0) + 0.5) as u32;
-                                            let b = ((c0b0 + dcb0 * t).clamp(0.0, 255.0) + 0.5) as u32;
-                                            d[0] = div255(u32::from(d[0]) * r);
-                                            d[1] = div255(u32::from(d[1]) * g);
-                                            d[2] = div255(u32::from(d[2]) * b);
-                                        }
-                                        du += du_step;
-                                    }
-                                } else {
-                                    for d in dst.chunks_exact_mut(4) {
-                                        if (d[0] | d[1] | d[2] | d[3]) != 0 {
-                                            let t = (du * du + dy2_f).sqrt() * inv_r;
-                                            let r = ((c0r0 + dcr0 * t).clamp(0.0, 255.0) + 0.5) as u32;
-                                            let g = ((c0g0 + dcg0 * t).clamp(0.0, 255.0) + 0.5) as u32;
-                                            let b = ((c0b0 + dcb0 * t).clamp(0.0, 255.0) + 0.5) as u32;
-                                            let a = ((c0a0 + dca0 * t).clamp(0.0, 255.0) + 0.5) as u32;
-                                            d[0] = div255(u32::from(d[0]) * r);
-                                            d[1] = div255(u32::from(d[1]) * g);
-                                            d[2] = div255(u32::from(d[2]) * b);
-                                            d[3] = div255(u32::from(d[3]) * a);
-                                        }
-                                        du += du_step;
-                                    }
-                                }
+                            let y = y_start + ri as i32;
+                            let v = (f64::from(y) + 0.5) * id + ity;
+                            let dy2 = (v - center[1]).powi(2);
+                            if dy2 > outer {
                                 continue;
                             }
-                            for d in dst.chunks_exact_mut(4) {
-                                let t = (du * du + dy2_f).sqrt() * inv_r;
-                                let r = ((c0_f[0] + dc_f[0] * t).clamp(0.0, 255.0) + 0.5) as u8;
-                                let g = ((c0_f[1] + dc_f[1] * t).clamp(0.0, 255.0) + 0.5) as u8;
-                                let b = ((c0_f[2] + dc_f[2] * t).clamp(0.0, 255.0) + 0.5) as u8;
-                                let a = ((c0_f[3] + dc_f[3] * t).clamp(0.0, 255.0) + 0.5) as u8;
-                                if !raster.blend || (normal_blend && a == 255) {
-                                    d[0] = r;
-                                    d[1] = g;
-                                    d[2] = b;
+                            let half_dx = (outer - dy2).sqrt();
+                            let x_a = (center[0] - half_dx - itx) * inv_ia - 0.5;
+                            let x_b = (center[0] + half_dx - itx) * inv_ia - 0.5;
+                            let (xf_lo, xf_hi) = if x_a <= x_b { (x_a, x_b) } else { (x_b, x_a) };
+                            let mut x0 = (xf_lo.floor() as i32 - 1).max(xs.start);
+                            let mut x1 = (xf_hi.ceil() as i32 + 2).min(xs.end);
+                            while x0 < x1 {
+                                let u = (f64::from(x0) + 0.5) * ia + itx;
+                                if (u - center[0]).powi(2) + dy2 <= outer {
+                                    break;
+                                }
+                                x0 += 1;
+                            }
+                            while x1 > x0 {
+                                let u = (f64::from(x1 - 1) + 0.5) * ia + itx;
+                                if (u - center[0]).powi(2) + dy2 <= outer {
+                                    break;
+                                }
+                                x1 -= 1;
+                            }
+                            if x0 >= x1 {
+                                continue;
+                            }
+                            let row_start = (y as usize * stride + x0 as usize) * 4;
+                            // SAFETY: Every `ri` maps to a strictly distinct `y` row.
+                            let dst =
+                                unsafe { dst_raw.row_slice_mut(row_start, (x1 - x0) as usize * 4) };
+                            if uniform {
+                                if !raster.blend || replace_blend || (normal_blend && c0[3] == 255)
+                                {
                                     if full_mask {
-                                        d[3] = a;
+                                        fill_rgba(dst, c0);
+                                    } else {
+                                        for d in dst.chunks_exact_mut(4) {
+                                            d[0] = c0[0];
+                                            d[1] = c0[1];
+                                            d[2] = c0[2];
+                                        }
                                     }
                                 } else if normal_blend {
-                                    if a != 0 {
+                                    for d in dst.chunks_exact_mut(4) {
                                         let old_a = d[3];
-                                        let a64 = u64::from(a);
-                                        blend_over_swar(
-                                            d,
-                                            rgba_to_lanes([r, g, b, a]) * a64,
-                                            255 - a64,
-                                        );
+                                        blend_over_swar(d, c0_sp, c0_inv);
                                         if rgb_only_mask {
                                             d[3] = old_a;
                                         }
                                     }
-                                } else if a != 0 {
-                                    let a32 = u32::from(a);
-                                    d[0] = d[0].saturating_add(div255(u32::from(r) * a32));
-                                    d[1] = d[1].saturating_add(div255(u32::from(g) * a32));
-                                    d[2] = d[2].saturating_add(div255(u32::from(b) * a32));
-                                    if full_mask {
-                                        d[3] = d[3].saturating_add(div255(a32 * a32));
+                                } else if multiply_blend || subtract_blend {
+                                    let mr = if subtract_blend {
+                                        255 - u32::from(c0[0])
+                                    } else {
+                                        u32::from(c0[0])
+                                    };
+                                    let mg = if subtract_blend {
+                                        255 - u32::from(c0[1])
+                                    } else {
+                                        u32::from(c0[1])
+                                    };
+                                    let mb = if subtract_blend {
+                                        255 - u32::from(c0[2])
+                                    } else {
+                                        u32::from(c0[2])
+                                    };
+                                    let ma = if subtract_blend {
+                                        255 - u32::from(c0[3])
+                                    } else {
+                                        u32::from(c0[3])
+                                    };
+                                    if mr == 0 && mg == 0 && mb == 0 && (!full_mask || ma == 0) {
+                                        if full_mask {
+                                            dst.fill(0);
+                                        } else {
+                                            for d in dst.chunks_exact_mut(4) {
+                                                d[0] = 0;
+                                                d[1] = 0;
+                                                d[2] = 0;
+                                            }
+                                        }
+                                    } else {
+                                        for d in dst.chunks_exact_mut(4) {
+                                            if d == [0, 0, 0, 0] {
+                                                continue;
+                                            }
+                                            d[0] = div255(u32::from(d[0]) * mr);
+                                            d[1] = div255(u32::from(d[1]) * mg);
+                                            d[2] = div255(u32::from(d[2]) * mb);
+                                            if full_mask {
+                                                d[3] = div255(u32::from(d[3]) * ma);
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    for d in dst.chunks_exact_mut(4) {
+                                        d[0] = d[0].saturating_add(c0_add[0]);
+                                        d[1] = d[1].saturating_add(c0_add[1]);
+                                        d[2] = d[2].saturating_add(c0_add[2]);
+                                        if full_mask {
+                                            d[3] = d[3].saturating_add(c0_add[3]);
+                                        }
                                     }
                                 }
-                                du += du_step;
+                            } else {
+                                let dy2_f = dy2 as f32;
+                                let mut du = ((f64::from(x0) + 0.5) * ia + itx - center[0]) as f32;
+                                let du_step = ia as f32;
+                                if multiply_blend || subtract_blend {
+                                    let (c0r0, c0g0, c0b0, c0a0) = if subtract_blend {
+                                        (
+                                            255.0 - c0_f[0],
+                                            255.0 - c0_f[1],
+                                            255.0 - c0_f[2],
+                                            255.0 - c0_f[3],
+                                        )
+                                    } else {
+                                        (c0_f[0], c0_f[1], c0_f[2], c0_f[3])
+                                    };
+                                    let (dcr0, dcg0, dcb0, dca0) = if subtract_blend {
+                                        (-dc_f[0], -dc_f[1], -dc_f[2], -dc_f[3])
+                                    } else {
+                                        (dc_f[0], dc_f[1], dc_f[2], dc_f[3])
+                                    };
+                                    let mul_a = full_mask
+                                        && !(c0[3] == c1[3]
+                                            && ((subtract_blend && c0[3] == 0)
+                                                || (!subtract_blend && c0[3] == 255)));
+                                    if c0[0] == c0[1]
+                                        && c0[1] == c0[2]
+                                        && c1[0] == c1[1]
+                                        && c1[1] == c1[2]
+                                        && !mul_a
+                                    {
+                                        for d in dst.chunks_exact_mut(4) {
+                                            if (d[0] | d[1] | d[2]) != 0 {
+                                                let t = (du * du + dy2_f).sqrt() * inv_r;
+                                                let m = ((c0r0 + dcr0 * t).clamp(0.0, 255.0) + 0.5)
+                                                    as u32;
+                                                d[0] = div255(u32::from(d[0]) * m);
+                                                d[1] = div255(u32::from(d[1]) * m);
+                                                d[2] = div255(u32::from(d[2]) * m);
+                                            }
+                                            du += du_step;
+                                        }
+                                    } else if !mul_a {
+                                        for d in dst.chunks_exact_mut(4) {
+                                            if (d[0] | d[1] | d[2]) != 0 {
+                                                let t = (du * du + dy2_f).sqrt() * inv_r;
+                                                let r = ((c0r0 + dcr0 * t).clamp(0.0, 255.0) + 0.5)
+                                                    as u32;
+                                                let g = ((c0g0 + dcg0 * t).clamp(0.0, 255.0) + 0.5)
+                                                    as u32;
+                                                let b = ((c0b0 + dcb0 * t).clamp(0.0, 255.0) + 0.5)
+                                                    as u32;
+                                                d[0] = div255(u32::from(d[0]) * r);
+                                                d[1] = div255(u32::from(d[1]) * g);
+                                                d[2] = div255(u32::from(d[2]) * b);
+                                            }
+                                            du += du_step;
+                                        }
+                                    } else {
+                                        for d in dst.chunks_exact_mut(4) {
+                                            if (d[0] | d[1] | d[2] | d[3]) != 0 {
+                                                let t = (du * du + dy2_f).sqrt() * inv_r;
+                                                let r = ((c0r0 + dcr0 * t).clamp(0.0, 255.0) + 0.5)
+                                                    as u32;
+                                                let g = ((c0g0 + dcg0 * t).clamp(0.0, 255.0) + 0.5)
+                                                    as u32;
+                                                let b = ((c0b0 + dcb0 * t).clamp(0.0, 255.0) + 0.5)
+                                                    as u32;
+                                                let a = ((c0a0 + dca0 * t).clamp(0.0, 255.0) + 0.5)
+                                                    as u32;
+                                                d[0] = div255(u32::from(d[0]) * r);
+                                                d[1] = div255(u32::from(d[1]) * g);
+                                                d[2] = div255(u32::from(d[2]) * b);
+                                                d[3] = div255(u32::from(d[3]) * a);
+                                            }
+                                            du += du_step;
+                                        }
+                                    }
+                                    continue;
+                                }
+                                for d in dst.chunks_exact_mut(4) {
+                                    let t = (du * du + dy2_f).sqrt() * inv_r;
+                                    let r = ((c0_f[0] + dc_f[0] * t).clamp(0.0, 255.0) + 0.5) as u8;
+                                    let g = ((c0_f[1] + dc_f[1] * t).clamp(0.0, 255.0) + 0.5) as u8;
+                                    let b = ((c0_f[2] + dc_f[2] * t).clamp(0.0, 255.0) + 0.5) as u8;
+                                    let a = ((c0_f[3] + dc_f[3] * t).clamp(0.0, 255.0) + 0.5) as u8;
+                                    if !raster.blend || (normal_blend && a == 255) {
+                                        d[0] = r;
+                                        d[1] = g;
+                                        d[2] = b;
+                                        if full_mask {
+                                            d[3] = a;
+                                        }
+                                    } else if normal_blend {
+                                        if a != 0 {
+                                            let old_a = d[3];
+                                            let a64 = u64::from(a);
+                                            blend_over_swar(
+                                                d,
+                                                rgba_to_lanes([r, g, b, a]) * a64,
+                                                255 - a64,
+                                            );
+                                            if rgb_only_mask {
+                                                d[3] = old_a;
+                                            }
+                                        }
+                                    } else if a != 0 {
+                                        let a32 = u32::from(a);
+                                        d[0] = d[0].saturating_add(div255(u32::from(r) * a32));
+                                        d[1] = d[1].saturating_add(div255(u32::from(g) * a32));
+                                        d[2] = d[2].saturating_add(div255(u32::from(b) * a32));
+                                        if full_mask {
+                                            d[3] = d[3].saturating_add(div255(a32 * a32));
+                                        }
+                                    }
+                                    du += du_step;
+                                }
                             }
-                        }
                         }
                     };
                     if circle_area >= 65_536 && ys_len >= 48 {
@@ -1446,13 +1526,7 @@ impl Canvas {
         }
     }
 
-    pub fn ellipse_color(
-        &mut self,
-        a: [f64; 2],
-        b: [f64; 2],
-        outline: bool,
-        colors: [[u8; 4]; 2],
-    ) {
+    pub fn ellipse_color(&mut self, a: [f64; 2], b: [f64; 2], outline: bool, colors: [[u8; 4]; 2]) {
         let ([l, t], [r, bot]) = bounds([a, b, a, b]);
         let rx = (r - l) * 0.5;
         let ry = (bot - t) * 0.5;
@@ -1476,9 +1550,8 @@ impl Canvas {
                 let dy = v - cy;
                 let d2 = (dx * inv_rx).powi(2) + (dy * inv_ry).powi(2);
                 if d2 <= 1.0 {
-                    let inside_inner = irx > 0.0
-                        && iry > 0.0
-                        && (dx / irx).powi(2) + (dy / iry).powi(2) < 1.0;
+                    let inside_inner =
+                        irx > 0.0 && iry > 0.0 && (dx / irx).powi(2) + (dy / iry).powi(2) < 1.0;
                     if !outline || !inside_inner {
                         let rgba = if uniform {
                             colors[0]
@@ -1825,7 +1898,12 @@ impl Canvas {
         mut verts: [PrimitiveVertex; 3],
         texture: Option<(ImageView<'_>, [f64; 4])>,
     ) {
-        if texture.is_none() && self.matrix_mvp.is_none() && !self.raster.ztest && !self.raster.zwrite && self.raster.cullmode == 0 {
+        if texture.is_none()
+            && self.matrix_mvp.is_none()
+            && !self.raster.ztest
+            && !self.raster.zwrite
+            && self.raster.cullmode == 0
+        {
             self.triangle(
                 verts.map(|v| [v.position[0], v.position[1]]),
                 verts.map(|v| v.color),
@@ -1893,7 +1971,10 @@ impl Canvas {
                             let w = [adj[0] * inv_area, adj[1] * inv_area, adj[2] * inv_area];
                             let idx = row_base + x as usize;
                             let z = (zs[0] * w[0] + zs[1] * w[1] + zs[2] * w[2]) as f32;
-                            if raster.ztest && idx < self.depth_buffer.len() && z > self.depth_buffer[idx] {
+                            if raster.ztest
+                                && idx < self.depth_buffer.len()
+                                && z > self.depth_buffer[idx]
+                            {
                                 adj[0] += dw_dx[0];
                                 adj[1] += dw_dx[1];
                                 adj[2] += dw_dx[2];
@@ -1903,10 +1984,26 @@ impl Canvas {
                                 self.depth_buffer[idx] = z;
                             }
                             let c = [
-                                (f64::from(verts[0].color[0]) * w[0] + f64::from(verts[1].color[0]) * w[1] + f64::from(verts[2].color[0]) * w[2]).round().clamp(0.0, 255.0) as u8,
-                                (f64::from(verts[0].color[1]) * w[0] + f64::from(verts[1].color[1]) * w[1] + f64::from(verts[2].color[1]) * w[2]).round().clamp(0.0, 255.0) as u8,
-                                (f64::from(verts[0].color[2]) * w[0] + f64::from(verts[1].color[2]) * w[1] + f64::from(verts[2].color[2]) * w[2]).round().clamp(0.0, 255.0) as u8,
-                                (f64::from(verts[0].color[3]) * w[0] + f64::from(verts[1].color[3]) * w[1] + f64::from(verts[2].color[3]) * w[2]).round().clamp(0.0, 255.0) as u8,
+                                (f64::from(verts[0].color[0]) * w[0]
+                                    + f64::from(verts[1].color[0]) * w[1]
+                                    + f64::from(verts[2].color[0]) * w[2])
+                                    .round()
+                                    .clamp(0.0, 255.0) as u8,
+                                (f64::from(verts[0].color[1]) * w[0]
+                                    + f64::from(verts[1].color[1]) * w[1]
+                                    + f64::from(verts[2].color[1]) * w[2])
+                                    .round()
+                                    .clamp(0.0, 255.0) as u8,
+                                (f64::from(verts[0].color[2]) * w[0]
+                                    + f64::from(verts[1].color[2]) * w[1]
+                                    + f64::from(verts[2].color[2]) * w[2])
+                                    .round()
+                                    .clamp(0.0, 255.0) as u8,
+                                (f64::from(verts[0].color[3]) * w[0]
+                                    + f64::from(verts[1].color[3]) * w[1]
+                                    + f64::from(verts[2].color[3]) * w[2])
+                                    .round()
+                                    .clamp(0.0, 255.0) as u8,
                             ];
                             let off = idx * 4;
                             raster.write(&mut self.pixels[off..off + 4], c);
@@ -1980,7 +2077,10 @@ impl Canvas {
                         let px_idx = row_base + x as usize;
                         if raster.ztest || raster.zwrite {
                             let z = (zs[0] * w[0] + zs[1] * w[1] + zs[2] * w[2]) as f32;
-                            if raster.ztest && px_idx < self.depth_buffer.len() && z > self.depth_buffer[px_idx] {
+                            if raster.ztest
+                                && px_idx < self.depth_buffer.len()
+                                && z > self.depth_buffer[px_idx]
+                            {
                                 adj[0] += dw_dx[0];
                                 adj[1] += dw_dx[1];
                                 adj[2] += dw_dx[2];
@@ -2048,7 +2148,6 @@ impl Canvas {
         }
         crate::profile::record(t_tri, "gfx.prim_tri_unshaded", area_px);
     }
-
 }
 
 #[inline]
@@ -2222,7 +2321,6 @@ pub(super) fn pixel_count(width: u32, height: u32) -> Result<usize> {
     }
     Ok(count as usize)
 }
-
 
 #[inline]
 pub(super) fn mul_mat4_f64(a: [f64; 16], b: [f64; 16]) -> [f64; 16] {

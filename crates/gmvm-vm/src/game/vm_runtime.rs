@@ -310,7 +310,12 @@ impl Vm {
         if object == "global" {
             return vars
                 .iter()
-                .map(|v| format!("{v}={}", self.globals.get(v.as_str()).cloned().unwrap_or_default()))
+                .map(|v| {
+                    format!(
+                        "{v}={}",
+                        self.globals.get(v.as_str()).cloned().unwrap_or_default()
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join(" ");
         }
@@ -622,7 +627,10 @@ impl Vm {
             f64::from(definition.speed.clamp(1, 1000))
         };
         self.world.render.view_surfaces = [-1; 8];
-        self.world.render.part_systems.retain(|_, sys| sys.persistent);
+        self.world
+            .render
+            .part_systems
+            .retain(|_, sys| sys.persistent);
         for id in self.world.render.room_cameras.drain(..) {
             self.world.render.cameras.remove(&id);
         }
@@ -905,7 +913,12 @@ impl Vm {
         perform_event: bool,
         depth: usize,
     ) -> Result<i32> {
-        let Some(mut copied) = self.world.instances.get(&src_id).map(Instance::clone_for_copy) else {
+        let Some(mut copied) = self
+            .world
+            .instances
+            .get(&src_id)
+            .map(Instance::clone_for_copy)
+        else {
             return Ok(-4);
         };
         if self.world.instances.len() >= MAX_INSTANCES {
@@ -1015,7 +1028,12 @@ impl Vm {
     }
 
     #[inline]
-    pub(super) fn event(&self, object: i32, kind: u32, subtype: u32) -> Option<(usize, Arc<[usize]>)> {
+    pub(super) fn event(
+        &self,
+        object: i32,
+        kind: u32,
+        subtype: u32,
+    ) -> Option<(usize, Arc<[usize]>)> {
         self.world
             .assets
             .objects
@@ -1084,7 +1102,12 @@ impl Vm {
             .any(|&obj| self.world.object_counts.get(obj).copied().unwrap_or(0) > 0)
     }
 
-    pub(super) fn collect_broadcast_targets(&self, kind: u32, subtype: u32, visible_only: bool) -> Vec<i32> {
+    pub(super) fn collect_broadcast_targets(
+        &self,
+        kind: u32,
+        subtype: u32,
+        visible_only: bool,
+    ) -> Vec<i32> {
         // For non-draw events, GameMaker dispatches per-object (in object index order, and in
         // creation order within each object). Iterating only objects registered for (kind, subtype)
         // with active instances also avoids scanning unrelated static room instances (walls, etc.).
@@ -1229,15 +1252,15 @@ impl Vm {
                 let seq_keys: Vec<i32> = self.world.layer_sequences.keys().copied().collect();
                 for k in seq_keys {
                     if let Some(mut inst) = self.world.layer_sequences.remove(&k) {
-                        let asset = self
-                            .world
-                            .runtime_sequences
-                            .get(&inst.sequence_id)
-                            .or_else(|| {
-                                usize::try_from(inst.sequence_id)
-                                    .ok()
-                                    .and_then(|i| self.world.assets.sequences.get(i))
-                            });
+                        let asset =
+                            self.world
+                                .runtime_sequences
+                                .get(&inst.sequence_id)
+                                .or_else(|| {
+                                    usize::try_from(inst.sequence_id)
+                                        .ok()
+                                        .and_then(|i| self.world.assets.sequences.get(i))
+                                });
                         inst.step(asset, fps);
                         self.world.layer_sequences.insert(k, inst);
                     }
@@ -1648,8 +1671,7 @@ impl Vm {
             .iter()
             .copied()
             .filter_map(|id| {
-                if self.world.deactivated.contains(&id)
-                    || self.world.pending_destroy.contains(&id)
+                if self.world.deactivated.contains(&id) || self.world.pending_destroy.contains(&id)
                 {
                     return None;
                 }
@@ -1727,17 +1749,17 @@ impl Vm {
                 {
                     continue;
                 }
-                let matched_target = self
-                    .world
-                    .assets
-                    .objects
-                    .get(other_obj as usize)
-                    .and_then(|o| {
-                        o.ancestors
-                            .iter()
-                            .copied()
-                            .find(|&anc| self.has_event(object, 4, anc as u32))
-                    });
+                let matched_target =
+                    self.world
+                        .assets
+                        .objects
+                        .get(other_obj as usize)
+                        .and_then(|o| {
+                            o.ancestors
+                                .iter()
+                                .copied()
+                                .find(|&anc| self.has_event(object, 4, anc as u32))
+                        });
                 if let Some(target) = matched_target {
                     let collides = self
                         .world
@@ -1776,8 +1798,14 @@ impl Vm {
         let t = crate::profile::start();
         self.world.start_frame(present_size, surface)?;
         if self.world.render.gpu_recording {
-            self.world.render.gpu_frame.reset(present_size.0, present_size.1);
-            self.world.render.gpu_frame.push_clear(0, present_size, [0.0, 0.0, 0.0, 1.0], true);
+            self.world
+                .render
+                .gpu_frame
+                .reset(present_size.0, present_size.1);
+            self.world
+                .render
+                .gpu_frame
+                .push_clear(0, present_size, [0.0, 0.0, 0.0, 1.0], true);
         }
         self.broadcast(8, 76, true)?;
         crate::profile::record(t, "draw.start_and_predraw", 0);
@@ -1938,7 +1966,10 @@ impl Vm {
             let depth = self.world.instance_depth(instance);
             if let Some(&layer_depth) = grouped_instance_layers.get(&instance.layer) {
                 if (depth - f64::from(layer_depth)).abs() < 1e-6 {
-                    grouped_instances.entry(instance.layer).or_default().push(id);
+                    grouped_instances
+                        .entry(instance.layer)
+                        .or_default()
+                        .push(id);
                     continue;
                 }
             }
@@ -2122,7 +2153,8 @@ impl Vm {
                             .find(|l| l.id == layer_id && l.visible && l.fx_enabled)
                             .and_then(|l| l.fx.clone());
                         if let Some(fx_val) = layer_fx {
-                            let time_sec = (self.world.ticks as f64 / self.world.fps.max(1.0)) as f32;
+                            let time_sec =
+                                (self.world.ticks as f64 / self.world.fps.max(1.0)) as f32;
                             let world = &mut self.world;
                             let screen = if world.drawing_to_window {
                                 &mut world.presented
@@ -2520,17 +2552,19 @@ impl Vm {
             }
             let color = p.color_override.unwrap_or_else(|| {
                 pt.map(|pt| match pt.color_mode {
-                    crate::render_state::ParticleColorMode::Stops { colors, count } => match count {
-                        1 => colors[0],
-                        2 => lerp_bgr_u32(colors[0], colors[1], t),
-                        _ => {
-                            if t < 0.5 {
-                                lerp_bgr_u32(colors[0], colors[1], t * 2.0)
-                            } else {
-                                lerp_bgr_u32(colors[1], colors[2], (t - 0.5) * 2.0)
+                    crate::render_state::ParticleColorMode::Stops { colors, count } => {
+                        match count {
+                            1 => colors[0],
+                            2 => lerp_bgr_u32(colors[0], colors[1], t),
+                            _ => {
+                                if t < 0.5 {
+                                    lerp_bgr_u32(colors[0], colors[1], t * 2.0)
+                                } else {
+                                    lerp_bgr_u32(colors[1], colors[2], (t - 0.5) * 2.0)
+                                }
                             }
                         }
-                    },
+                    }
                     _ => 0x00ff_ffff,
                 })
                 .unwrap_or(0x00ff_ffff)
@@ -2558,68 +2592,80 @@ impl Vm {
                 let raster = self.world.render.raster_for_draw();
                 if let Some(canvas) = self.world.canvas_target() {
                     canvas.raster = raster;
-                let shape = pt.map(|t| t.shape).unwrap_or(0);
-                let col = Color(color & 0x00ff_ffff);
-                let rx = (sx * 4.0).abs().max(0.5);
-                let ry = (sy * 4.0).abs().max(0.5);
-                match shape {
-                    0 => {
-                        // pt_shape_pixel
-                        let hx = sx.abs().max(0.5) * 0.5;
-                        let hy = sy.abs().max(0.5) * 0.5;
-                        canvas.rectangle([px - hx, py - hy], [px + hx, py + hy], false, col, alpha);
+                    let shape = pt.map(|t| t.shape).unwrap_or(0);
+                    let col = Color(color & 0x00ff_ffff);
+                    let rx = (sx * 4.0).abs().max(0.5);
+                    let ry = (sy * 4.0).abs().max(0.5);
+                    match shape {
+                        0 => {
+                            // pt_shape_pixel
+                            let hx = sx.abs().max(0.5) * 0.5;
+                            let hy = sy.abs().max(0.5) * 0.5;
+                            canvas.rectangle(
+                                [px - hx, py - hy],
+                                [px + hx, py + hy],
+                                false,
+                                col,
+                                alpha,
+                            );
+                        }
+                        2 => {
+                            // pt_shape_square
+                            canvas.rectangle(
+                                [px - rx, py - ry],
+                                [px + rx, py + ry],
+                                false,
+                                col,
+                                alpha,
+                            );
+                        }
+                        3 => {
+                            // pt_shape_line
+                            let (sn, cs) = p.angle.to_radians().sin_cos();
+                            let dx = cs * rx * 1.5;
+                            let dy = -sn * ry * 1.5;
+                            canvas.line([px - dx, py - dy], [px + dx, py + dy], col, alpha);
+                        }
+                        5 | 6 => {
+                            // pt_shape_circle / pt_shape_ring
+                            canvas.ellipse_color(
+                                [px - rx, py - ry],
+                                [px + rx, py + ry],
+                                true,
+                                [col.rgba(alpha); 2],
+                            );
+                        }
+                        4 | 8 | 9 | 13 => {
+                            // pt_shape_star / flare / spark / snow
+                            let (sn, cs) = p.angle.to_radians().sin_cos();
+                            canvas.line(
+                                [px - cs * rx, py + sn * ry],
+                                [px + cs * rx, py - sn * ry],
+                                col,
+                                alpha,
+                            );
+                            canvas.line(
+                                [px - sn * rx, py - cs * ry],
+                                [px + sn * rx, py + cs * ry],
+                                col,
+                                alpha,
+                            );
+                        }
+                        _ => {
+                            // pt_shape_disk / sphere / explosion / cloud / smoke
+                            let edge_col = if matches!(shape, 7 | 10 | 11 | 12) {
+                                col.rgba(0.0)
+                            } else {
+                                col.rgba(alpha)
+                            };
+                            canvas.ellipse_color(
+                                [px - rx, py - ry],
+                                [px + rx, py + ry],
+                                false,
+                                [col.rgba(alpha), edge_col],
+                            );
+                        }
                     }
-                    2 => {
-                        // pt_shape_square
-                        canvas.rectangle([px - rx, py - ry], [px + rx, py + ry], false, col, alpha);
-                    }
-                    3 => {
-                        // pt_shape_line
-                        let (sn, cs) = p.angle.to_radians().sin_cos();
-                        let dx = cs * rx * 1.5;
-                        let dy = -sn * ry * 1.5;
-                        canvas.line([px - dx, py - dy], [px + dx, py + dy], col, alpha);
-                    }
-                    5 | 6 => {
-                        // pt_shape_circle / pt_shape_ring
-                        canvas.ellipse_color(
-                            [px - rx, py - ry],
-                            [px + rx, py + ry],
-                            true,
-                            [col.rgba(alpha); 2],
-                        );
-                    }
-                    4 | 8 | 9 | 13 => {
-                        // pt_shape_star / flare / spark / snow
-                        let (sn, cs) = p.angle.to_radians().sin_cos();
-                        canvas.line(
-                            [px - cs * rx, py + sn * ry],
-                            [px + cs * rx, py - sn * ry],
-                            col,
-                            alpha,
-                        );
-                        canvas.line(
-                            [px - sn * rx, py - cs * ry],
-                            [px + sn * rx, py + cs * ry],
-                            col,
-                            alpha,
-                        );
-                    }
-                    _ => {
-                        // pt_shape_disk / sphere / explosion / cloud / smoke
-                        let edge_col = if matches!(shape, 7 | 10 | 11 | 12) {
-                            col.rgba(0.0)
-                        } else {
-                            col.rgba(alpha)
-                        };
-                        canvas.ellipse_color(
-                            [px - rx, py - ry],
-                            [px + rx, py + ry],
-                            false,
-                            [col.rgba(alpha), edge_col],
-                        );
-                    }
-                }
                 }
             }
         }
@@ -2696,8 +2742,10 @@ impl Vm {
             return;
         }
         let current_id = self.world.render.video.surface_id;
-        if let Some((surf_id, canvas_ptr)) =
-            self.world.render.ensure_video_surface(current_id, width, height)
+        if let Some((surf_id, canvas_ptr)) = self
+            .world
+            .render
+            .ensure_video_surface(current_id, width, height)
         {
             self.world.render.video.surface_id = surf_id;
             unsafe {

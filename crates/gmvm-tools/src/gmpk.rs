@@ -252,9 +252,7 @@ fn decompress_chunk(codec: u8, payload: &[u8], expected_raw_len: usize) -> Resul
             ));
         }
         other => {
-            return Err(Error::new(format!(
-                "unsupported GMPK chunk codec: {other}"
-            )));
+            return Err(Error::new(format!("unsupported GMPK chunk codec: {other}")));
         }
     };
     if out.len() != expected_raw_len {
@@ -493,9 +491,7 @@ impl GmpkStreamReader {
         }
         let version = u16::from_le_bytes([hdr[4], hdr[5]]);
         if version != GMPK_VERSION {
-            return Err(Error::new(format!(
-                "unsupported GMPK version: {version}"
-            )));
+            return Err(Error::new(format!("unsupported GMPK version: {version}")));
         }
         let entry_count = u32::from_le_bytes([hdr[8], hdr[9], hdr[10], hdr[11]]) as usize;
         let chunk_size = u32::from_le_bytes([hdr[12], hdr[13], hdr[14], hdr[15]]);

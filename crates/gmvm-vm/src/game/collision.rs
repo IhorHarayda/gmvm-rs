@@ -127,11 +127,25 @@ impl Collider<'_> {
             // Rotated Rectangle (sep_masks == 2) mask (e.g. obj_queen_laser vs
             // obj_heart with spr_dodgeheartmask).
             (ColliderKind::Aabb, ColliderKind::Aabb)
-            | (ColliderKind::Obb { rect_mask: true, .. }, ColliderKind::Aabb)
-            | (ColliderKind::Aabb, ColliderKind::Obb { rect_mask: true, .. })
             | (
-                ColliderKind::Obb { rect_mask: true, .. },
-                ColliderKind::Obb { rect_mask: true, .. },
+                ColliderKind::Obb {
+                    rect_mask: true, ..
+                },
+                ColliderKind::Aabb,
+            )
+            | (
+                ColliderKind::Aabb,
+                ColliderKind::Obb {
+                    rect_mask: true, ..
+                },
+            )
+            | (
+                ColliderKind::Obb {
+                    rect_mask: true, ..
+                },
+                ColliderKind::Obb {
+                    rect_mask: true, ..
+                },
             ) => true,
             (ColliderKind::Obb { corners: a, .. }, ColliderKind::Aabb) => {
                 sat_quads_overlap(a, rect_corners(other.aabb))
@@ -356,7 +370,14 @@ impl CollisionShape {
         // always collide using their oriented bounding box (e.g. angled `obj_doorAny`
         // in `room_dw_puzzlecloset_0`/`3` checked by `obj_mainchara` with `prec = false`).
         if matches!(collider.kind, ColliderKind::Aabb)
-            || (!precise && !matches!(collider.kind, ColliderKind::Obb { rect_mask: false, .. }))
+            || (!precise
+                && !matches!(
+                    collider.kind,
+                    ColliderKind::Obb {
+                        rect_mask: false,
+                        ..
+                    }
+                ))
         {
             return true;
         }

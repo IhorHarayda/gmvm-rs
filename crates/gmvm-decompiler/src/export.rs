@@ -1,14 +1,14 @@
-use gmvm_core::archive::Archive;
 use crate::assets::AssetIndex;
 use crate::resolver::ScriptParamHints;
 use crate::{
-    decompile_code_to_string_with_hints, DecompileOptions, DecompileReport, TargetPlatform,
+    DecompileOptions, DecompileReport, TargetPlatform, decompile_code_to_string_with_hints,
 };
-use gmvm_vm::game::GameAssets;
+use gmvm_core::archive::Archive;
 use gmvm_core::program::Program;
-use gmvm_gfx::room_layers::LayerData;
 use gmvm_core::{Error, Result};
-use serde_json::{json, Value as JsonValue};
+use gmvm_gfx::room_layers::LayerData;
+use gmvm_vm::game::GameAssets;
+use serde_json::{Value as JsonValue, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::BufWriter;
@@ -21,7 +21,9 @@ fn det_guid(key: &str) -> String {
     for &b in key.as_bytes() {
         h1 ^= u64::from(b);
         h1 = h1.wrapping_mul(0x0000_0100_0000_01b3);
-        h2 = h2.wrapping_mul(0x9e37_79b9_7f4a_7c15).wrapping_add(u64::from(b) ^ 0xa5);
+        h2 = h2
+            .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            .wrapping_add(u64::from(b) ^ 0xa5);
     }
     let a = (h1 >> 32) as u32;
     let b = ((h1 >> 16) & 0xffff) as u16;
@@ -42,11 +44,7 @@ fn sanitize_name(raw: &str) -> String {
             }
         })
         .collect();
-    if s.is_empty() {
-        "unnamed".into()
-    } else {
-        s
-    }
+    if s.is_empty() { "unnamed".into() } else { s }
 }
 
 fn write_json(path: &Path, val: &JsonValue) -> Result<()> {
@@ -644,7 +642,13 @@ pub(crate) fn export_gm_project(
             continue;
         }
         report.total_codes += 1;
-        let gml = match decompile_code_to_string_with_hints(program, assets, cid, options.target, Some(&param_hints)) {
+        let gml = match decompile_code_to_string_with_hints(
+            program,
+            assets,
+            cid,
+            options.target,
+            Some(&param_hints),
+        ) {
             Ok(s) => {
                 report.decompiled_codes += 1;
                 report.total_lines += s.lines().count();
@@ -666,8 +670,10 @@ pub(crate) fn export_gm_project(
     initsongvar = string_replace(initsongvar, "../mus/", "mus/");
     _mystream = audio_create_stream(initsongvar);"#,
                 )
-            } else if matches!(options.target, TargetPlatform::Linux | TargetPlatform::Universal)
-                && !gml.contains("string_lower(initsongvar)")
+            } else if matches!(
+                options.target,
+                TargetPlatform::Linux | TargetPlatform::Universal
+            ) && !gml.contains("string_lower(initsongvar)")
             {
                 // Linux case-insensitive mus/ lookup fallback
                 gml.replace(
@@ -715,7 +721,13 @@ pub(crate) fn export_gm_project(
             let mut combined_gml = String::new();
             for &cid in code_ids {
                 report.total_codes += 1;
-                match decompile_code_to_string_with_hints(program, assets, cid, options.target, Some(&param_hints)) {
+                match decompile_code_to_string_with_hints(
+                    program,
+                    assets,
+                    cid,
+                    options.target,
+                    Some(&param_hints),
+                ) {
                     Ok(s) => {
                         report.decompiled_codes += 1;
                         report.total_lines += s.lines().count();
@@ -813,8 +825,16 @@ pub(crate) fn export_gm_project(
             .shader_sources
             .get(idx)
             .map(|s| {
-                let v = if !s.glsl_es_vertex.is_empty() { s.glsl_es_vertex.as_str() } else { s.glsl_vertex.as_str() };
-                let fr = if !s.glsl_es_fragment.is_empty() { s.glsl_es_fragment.as_str() } else { s.glsl_fragment.as_str() };
+                let v = if !s.glsl_es_vertex.is_empty() {
+                    s.glsl_es_vertex.as_str()
+                } else {
+                    s.glsl_vertex.as_str()
+                };
+                let fr = if !s.glsl_es_fragment.is_empty() {
+                    s.glsl_es_fragment.as_str()
+                } else {
+                    s.glsl_fragment.as_str()
+                };
                 (v, fr)
             })
             .unwrap_or(("", ""));
@@ -896,11 +916,7 @@ pub(crate) fn export_gm_project(
                 })
             })
             .collect();
-        let fn_type = curve
-            .channels
-            .first()
-            .map(|c| c.curve_type)
-            .unwrap_or(0);
+        let fn_type = curve.channels.first().map(|c| c.curve_type).unwrap_or(0);
         let curve_yy = json!({
             "resourceType": "GMAnimCurve",
             "resourceVersion": "1.2",
@@ -932,7 +948,13 @@ pub(crate) fn export_gm_project(
         let mut creation_code_file = String::new();
         if let Some(cid) = room.creation {
             report.total_codes += 1;
-            let gml = match decompile_code_to_string_with_hints(program, assets, cid, options.target, Some(&param_hints)) {
+            let gml = match decompile_code_to_string_with_hints(
+                program,
+                assets,
+                cid,
+                options.target,
+                Some(&param_hints),
+            ) {
                 Ok(s) => {
                     report.decompiled_codes += 1;
                     report.total_lines += s.lines().count();
@@ -1717,7 +1739,9 @@ fn detect_audio_format(bytes: &[u8]) -> (u32, u32) {
                     return (ch, sr);
                 }
             }
-            pos = pos.saturating_add(8).saturating_add(chunk_sz + (chunk_sz & 1));
+            pos = pos
+                .saturating_add(8)
+                .saturating_add(chunk_sz + (chunk_sz & 1));
         }
     }
     // Ogg Vorbis: locate `vorbis` identification header

@@ -237,28 +237,94 @@ pub fn active_palette() -> &'static M3Palette {
 pub struct M3Colors;
 
 impl M3Colors {
-    #[inline] pub fn surface_dim() -> Color32 { active_palette().surface_dim }
-    #[inline] pub fn surface() -> Color32 { active_palette().surface }
-    #[inline] pub fn surface_container_low() -> Color32 { active_palette().surface_container_low }
-    #[inline] pub fn surface_container() -> Color32 { active_palette().surface_container }
-    #[inline] pub fn surface_container_high() -> Color32 { active_palette().surface_container_high }
-    #[inline] pub fn surface_container_highest() -> Color32 { active_palette().surface_container_highest }
-    #[inline] pub fn primary() -> Color32 { active_palette().primary }
-    #[inline] pub fn on_primary() -> Color32 { active_palette().on_primary }
-    #[inline] pub fn primary_container() -> Color32 { active_palette().primary_container }
-    #[inline] pub fn on_primary_container() -> Color32 { active_palette().on_primary_container }
-    #[inline] pub fn accent_crimson() -> Color32 { active_palette().accent_crimson }
-    #[inline] pub fn secondary() -> Color32 { active_palette().secondary }
-    #[inline] pub fn secondary_container() -> Color32 { active_palette().secondary_container }
-    #[inline] pub fn on_secondary_container() -> Color32 { active_palette().on_secondary_container }
-    #[inline] pub fn tertiary() -> Color32 { active_palette().tertiary }
-    #[inline] pub fn tertiary_container() -> Color32 { active_palette().tertiary_container }
-    #[inline] pub fn on_surface() -> Color32 { active_palette().on_surface }
-    #[inline] pub fn on_surface_variant() -> Color32 { active_palette().on_surface_variant }
-    #[inline] pub fn outline() -> Color32 { active_palette().outline }
-    #[inline] pub fn outline_variant() -> Color32 { active_palette().outline_variant }
-    #[inline] pub fn error() -> Color32 { active_palette().error }
-    #[inline] pub fn success() -> Color32 { active_palette().success }
+    #[inline]
+    pub fn surface_dim() -> Color32 {
+        active_palette().surface_dim
+    }
+    #[inline]
+    pub fn surface() -> Color32 {
+        active_palette().surface
+    }
+    #[inline]
+    pub fn surface_container_low() -> Color32 {
+        active_palette().surface_container_low
+    }
+    #[inline]
+    pub fn surface_container() -> Color32 {
+        active_palette().surface_container
+    }
+    #[inline]
+    pub fn surface_container_high() -> Color32 {
+        active_palette().surface_container_high
+    }
+    #[inline]
+    pub fn surface_container_highest() -> Color32 {
+        active_palette().surface_container_highest
+    }
+    #[inline]
+    pub fn primary() -> Color32 {
+        active_palette().primary
+    }
+    #[inline]
+    pub fn on_primary() -> Color32 {
+        active_palette().on_primary
+    }
+    #[inline]
+    pub fn primary_container() -> Color32 {
+        active_palette().primary_container
+    }
+    #[inline]
+    pub fn on_primary_container() -> Color32 {
+        active_palette().on_primary_container
+    }
+    #[inline]
+    pub fn accent_crimson() -> Color32 {
+        active_palette().accent_crimson
+    }
+    #[inline]
+    pub fn secondary() -> Color32 {
+        active_palette().secondary
+    }
+    #[inline]
+    pub fn secondary_container() -> Color32 {
+        active_palette().secondary_container
+    }
+    #[inline]
+    pub fn on_secondary_container() -> Color32 {
+        active_palette().on_secondary_container
+    }
+    #[inline]
+    pub fn tertiary() -> Color32 {
+        active_palette().tertiary
+    }
+    #[inline]
+    pub fn tertiary_container() -> Color32 {
+        active_palette().tertiary_container
+    }
+    #[inline]
+    pub fn on_surface() -> Color32 {
+        active_palette().on_surface
+    }
+    #[inline]
+    pub fn on_surface_variant() -> Color32 {
+        active_palette().on_surface_variant
+    }
+    #[inline]
+    pub fn outline() -> Color32 {
+        active_palette().outline
+    }
+    #[inline]
+    pub fn outline_variant() -> Color32 {
+        active_palette().outline_variant
+    }
+    #[inline]
+    pub fn error() -> Color32 {
+        active_palette().error
+    }
+    #[inline]
+    pub fn success() -> Color32 {
+        active_palette().success
+    }
 }
 
 /// Apply the selected Material Design 3 Dark theme to an `egui::Context`.
@@ -359,7 +425,10 @@ pub fn m3_filled_button(ui: &mut Ui, label: impl Into<WidgetText>) -> egui::Resp
     let (fill, fg) = if enabled {
         (M3Colors::accent_crimson(), M3Colors::on_primary_container())
     } else {
-        (M3Colors::surface_container_highest(), M3Colors::on_surface_variant())
+        (
+            M3Colors::surface_container_highest(),
+            M3Colors::on_surface_variant(),
+        )
     };
     let text = match label.into() {
         WidgetText::RichText(rt) => (*rt).clone().color(fg).strong(),
@@ -571,11 +640,13 @@ pub fn m3_sliding_tabs(
                             M3Colors::on_surface_variant()
                         };
                         let resp = ui.add(
-                            egui::Button::new(RichText::new(*label).size(font_size).color(fg).strong())
-                                .fill(Color32::TRANSPARENT)
-                                .stroke(Stroke::NONE)
-                                .corner_radius(CornerRadius::same(255))
-                                .min_size(Vec2::new(0.0, tab_h)),
+                            egui::Button::new(
+                                RichText::new(*label).size(font_size).color(fg).strong(),
+                            )
+                            .fill(Color32::TRANSPARENT)
+                            .stroke(Stroke::NONE)
+                            .corner_radius(CornerRadius::same(255))
+                            .min_size(Vec2::new(0.0, tab_h)),
                         );
                         if is_selected {
                             target_rect = Some(egui::Rect::from_min_max(
@@ -604,7 +675,12 @@ pub fn m3_sliding_tabs(
                     || (max_y - rect.max.y).abs() > 0.3;
                 if still_moving {
                     ui.ctx().request_repaint();
-                    SlidingPillState { min_x, min_y, max_x, max_y }
+                    SlidingPillState {
+                        min_x,
+                        min_y,
+                        max_x,
+                        max_y,
+                    }
                 } else {
                     SlidingPillState {
                         min_x: rect.min.x,
@@ -628,7 +704,11 @@ pub fn m3_sliding_tabs(
 }
 
 /// Draw a Material Design 3 floating bottom snackbar that slides up smoothly and auto-dismisses.
-pub fn draw_m3_snackbar(ctx: &Context, snackbar: &mut Option<crate::motion::ToastSnackbar>, dt: f32) {
+pub fn draw_m3_snackbar(
+    ctx: &Context,
+    snackbar: &mut Option<crate::motion::ToastSnackbar>,
+    dt: f32,
+) {
     let Some(toast) = snackbar.as_mut() else {
         return;
     };
@@ -700,11 +780,16 @@ pub fn m3_theme_chip(ui: &mut Ui, selected: bool, swatch: Color32, label: &str) 
 
     let desired = Vec2::new(0.0, 32.0);
     let resp = ui.add(
-        egui::Button::new(RichText::new(format!("    {label}")).size(13.0).color(fg).strong())
-            .fill(fill)
-            .stroke(stroke)
-            .corner_radius(CornerRadius::same(255))
-            .min_size(desired),
+        egui::Button::new(
+            RichText::new(format!("    {label}"))
+                .size(13.0)
+                .color(fg)
+                .strong(),
+        )
+        .fill(fill)
+        .stroke(stroke)
+        .corner_radius(CornerRadius::same(255))
+        .min_size(desired),
     );
     let dot_center = egui::pos2(resp.rect.left() + 15.0, resp.rect.center().y);
     ui.painter().circle_filled(dot_center, 6.0, swatch);

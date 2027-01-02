@@ -976,22 +976,20 @@ mod tests {
         assert_eq!(map.get(&Value::Real(2.0)).unwrap().to_string(), "two");
         assert_eq!(map.first_key().unwrap().to_string(), "a");
         assert_eq!(map.last_key().unwrap().to_string(), "c");
-        assert_eq!(
-            map.next_key(&Value::Text(Arc::from("a"))).unwrap().id(),
-            2
-        );
-        assert_eq!(
-            map.prev_key(&Value::Text(Arc::from("c"))).unwrap().id(),
-            2
-        );
+        assert_eq!(map.next_key(&Value::Text(Arc::from("a"))).unwrap().id(), 2);
+        assert_eq!(map.prev_key(&Value::Text(Arc::from("c"))).unwrap().id(), 2);
         map.delete(&Value::Real(2.0));
         assert_eq!(map.len(), 2);
         assert_eq!(
-            map.next_key(&Value::Text(Arc::from("a"))).unwrap().to_string(),
+            map.next_key(&Value::Text(Arc::from("a")))
+                .unwrap()
+                .to_string(),
             "c"
         );
         assert_eq!(
-            map.prev_key(&Value::Text(Arc::from("c"))).unwrap().to_string(),
+            map.prev_key(&Value::Text(Arc::from("c")))
+                .unwrap()
+                .to_string(),
             "a"
         );
         // Round-trip serialization

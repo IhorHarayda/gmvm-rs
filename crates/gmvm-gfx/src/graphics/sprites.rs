@@ -95,8 +95,12 @@ impl Graphics {
         let sh = page.source[3].max(0.0) as usize;
         let tx = page.target[0].max(0.0) as usize;
         let ty = page.target[1].max(0.0) as usize;
-        let copy_w = sw.min(img.width.saturating_sub(sx)).min(w.saturating_sub(tx));
-        let copy_h = sh.min(img.height.saturating_sub(sy)).min(h.saturating_sub(ty));
+        let copy_w = sw
+            .min(img.width.saturating_sub(sx))
+            .min(w.saturating_sub(tx));
+        let copy_h = sh
+            .min(img.height.saturating_sub(sy))
+            .min(h.saturating_sub(ty));
         for row in 0..copy_h {
             let src_off = ((sy + row) * img.width + sx) * 4;
             let dst_off = ((ty + row) * w + tx) * 4;
@@ -420,13 +424,15 @@ impl Graphics {
             let next = AtomicUsize::new(0);
             std::thread::scope(|scope| {
                 for _ in 0..workers {
-                    scope.spawn(|| loop {
-                        let idx = next.fetch_add(1, Ordering::Relaxed);
-                        if idx >= count {
-                            break;
-                        }
-                        if let Some(tex) = &self.textures[idx] {
-                            let _ = tex.image();
+                    scope.spawn(|| {
+                        loop {
+                            let idx = next.fetch_add(1, Ordering::Relaxed);
+                            if idx >= count {
+                                break;
+                            }
+                            if let Some(tex) = &self.textures[idx] {
+                                let _ = tex.image();
+                            }
                         }
                     });
                 }
@@ -602,9 +608,7 @@ impl Graphics {
         match tex {
             TextureRef::PageItem(pointer) => {
                 if let Some(page) = self.pages.get(&pointer) {
-                    let (tw, th) = self
-                        .texture_page_dimensions(page.texture)
-                        .unwrap_or((1, 1));
+                    let (tw, th) = self.texture_page_dimensions(page.texture).unwrap_or((1, 1));
                     return (page.source[2], page.source[3], tw as f64, th as f64);
                 }
                 (0.0, 0.0, 1.0, 1.0)
@@ -627,17 +631,11 @@ impl Graphics {
         }
     }
 
-    pub fn texture_uvs(
-        &self,
-        tex: TextureRef,
-        surface_dims: Option<(u32, u32)>,
-    ) -> [f64; 8] {
+    pub fn texture_uvs(&self, tex: TextureRef, surface_dims: Option<(u32, u32)>) -> [f64; 8] {
         match tex {
             TextureRef::PageItem(pointer) => {
                 if let Some(page) = self.pages.get(&pointer) {
-                    let (tw, th) = self
-                        .texture_page_dimensions(page.texture)
-                        .unwrap_or((1, 1));
+                    let (tw, th) = self.texture_page_dimensions(page.texture).unwrap_or((1, 1));
                     let tw = (tw.max(1)) as f64;
                     let th = (th.max(1)) as f64;
                     let [sx, sy, sw, sh] = page.source;
@@ -835,11 +833,7 @@ impl Graphics {
     }
 
     pub fn set_sprite_bbox(&mut self, id: i32, bounds: [i32; 4]) -> Result<()> {
-        if let Some(sprite) = self
-            .sprites
-            .get_mut(id as usize)
-            .and_then(Option::as_mut)
-        {
+        if let Some(sprite) = self.sprites.get_mut(id as usize).and_then(Option::as_mut) {
             sprite.bounds = bounds;
         }
         Ok(())
@@ -852,12 +846,7 @@ impl Graphics {
     }
 
     #[doc(hidden)]
-    pub fn set_sprite_collision_mask(
-        &mut self,
-        id: i32,
-        sep_masks: u32,
-        masks: Vec<Vec<u8>>,
-    ) {
+    pub fn set_sprite_collision_mask(&mut self, id: i32, sep_masks: u32, masks: Vec<Vec<u8>>) {
         if let Some(sprite) = self.sprites.get_mut(id as usize).and_then(Option::as_mut) {
             sprite.sep_masks = sep_masks;
             sprite.masks = masks;
@@ -865,11 +854,7 @@ impl Graphics {
     }
 
     pub fn set_sprite_speed(&mut self, id: i32, speed: f64, per_frame: bool) -> Result<()> {
-        if let Some(sprite) = self
-            .sprites
-            .get_mut(id as usize)
-            .and_then(Option::as_mut)
-        {
+        if let Some(sprite) = self.sprites.get_mut(id as usize).and_then(Option::as_mut) {
             sprite.speed = Some((speed, per_frame));
         }
         Ok(())
@@ -959,7 +944,11 @@ impl Graphics {
         };
         let mut frames = Vec::with_capacity(count as usize);
         for i in 0..count {
-            frames.push(full.crop([i * frame_w, 0, frame_w, total_h], remove_background, smooth)?);
+            frames.push(full.crop(
+                [i * frame_w, 0, frame_w, total_h],
+                remove_background,
+                smooth,
+            )?);
         }
         self.new_sprite_frames(frames, origin)
     }
@@ -1049,12 +1038,7 @@ impl Graphics {
     }
 
     #[cfg(test)]
-    pub fn draw_part(
-        &self,
-        canvas: &mut Canvas,
-        rect: [f64; 4],
-        style: &SpriteDraw,
-    ) -> Result<()> {
+    pub fn draw_part(&self, canvas: &mut Canvas, rect: [f64; 4], style: &SpriteDraw) -> Result<()> {
         self.draw_part_shaded(canvas, rect, style, None)
     }
 
@@ -1160,11 +1144,7 @@ impl Graphics {
     }
 
     pub fn sprite_origin(&mut self, id: i32, origin: [f64; 2]) -> Result<()> {
-        if let Some(sprite) = self
-            .sprites
-            .get_mut(id as usize)
-            .and_then(Option::as_mut)
-        {
+        if let Some(sprite) = self.sprites.get_mut(id as usize).and_then(Option::as_mut) {
             sprite.origin = origin;
         }
         Ok(())
@@ -1187,11 +1167,16 @@ impl Graphics {
             return Ok(());
         };
         if let Some(ns) = sprite.nineslice.as_ref().filter(|ns| ns.enabled) {
-            if style.scale[0] != 1.0
-                || style.scale[1] != 1.0
-                || ns.tilemode.iter().any(|&m| m == 4)
+            if style.scale[0] != 1.0 || style.scale[1] != 1.0 || ns.tilemode.iter().any(|&m| m == 4)
             {
-                return self.draw_nineslice_shaded(canvas, sprite, style, ns, sprite.origin, shader);
+                return self.draw_nineslice_shaded(
+                    canvas,
+                    sprite,
+                    style,
+                    ns,
+                    sprite.origin,
+                    shader,
+                );
             }
         }
         if let Some(frames) = self.dynamic_sprites.get(&style.id) {
@@ -1210,7 +1195,8 @@ impl Graphics {
         if sprite.frames.is_empty() {
             return Ok(());
         }
-        let frame = ((style.frame + 1e-9).floor() as i64).rem_euclid(sprite.frames.len() as i64) as usize;
+        let frame =
+            ((style.frame + 1e-9).floor() as i64).rem_euclid(sprite.frames.len() as i64) as usize;
         let pointer = sprite.frames[frame];
         if pointer == 0 {
             return Ok(());
@@ -1422,12 +1408,12 @@ impl Graphics {
                     continue;
                 }
                 let (mode_x, mode_y) = match (col, row) {
-                    (0, 1) => (0, ns.tilemode[0]), // left
-                    (1, 0) => (ns.tilemode[1], 0), // top
-                    (2, 1) => (0, ns.tilemode[2]), // right
-                    (1, 2) => (ns.tilemode[3], 0), // bottom
+                    (0, 1) => (0, ns.tilemode[0]),              // left
+                    (1, 0) => (ns.tilemode[1], 0),              // top
+                    (2, 1) => (0, ns.tilemode[2]),              // right
+                    (1, 2) => (ns.tilemode[3], 0),              // bottom
                     (1, 1) => (ns.tilemode[4], ns.tilemode[4]), // center
-                    _ => (0, 0),                   // corners
+                    _ => (0, 0),                                // corners
                 };
                 if mode_x == 4 || mode_y == 4 {
                     continue;
@@ -1435,12 +1421,20 @@ impl Graphics {
                 collect_spans(sx_src, sw_src, dx_dst, dw_dst, mode_x, vis_x, &mut x_spans);
                 collect_spans(sy_src, sh_src, dy_dst, dh_dst, mode_y, vis_y, &mut y_spans);
                 for &ysp in &y_spans {
-                    let ly = if ysp.flip { ysp.dst + ysp.dst_len } else { ysp.dst };
+                    let ly = if ysp.flip {
+                        ysp.dst + ysp.dst_len
+                    } else {
+                        ysp.dst
+                    };
                     let fy = if sy < 0.0 { -ly } else { ly };
                     let sub_sy = (ysp.dst_len / ysp.src_len)
                         * if (sy < 0.0) ^ ysp.flip { -1.0 } else { 1.0 };
                     for &xsp in &x_spans {
-                        let lx = if xsp.flip { xsp.dst + xsp.dst_len } else { xsp.dst };
+                        let lx = if xsp.flip {
+                            xsp.dst + xsp.dst_len
+                        } else {
+                            xsp.dst
+                        };
                         let fx = if sx < 0.0 { -lx } else { lx };
                         let sub_sx = (xsp.dst_len / xsp.src_len)
                             * if (sx < 0.0) ^ xsp.flip { -1.0 } else { 1.0 };
@@ -1508,7 +1502,11 @@ impl Graphics {
         let spr = self.sprite(spr_idx as i32)?;
         let [w, h] = spr.size;
         let side = w.max(h);
-        let scale = if side < 64 { (64 / side.max(1)).max(1) } else { 1 };
+        let scale = if side < 64 {
+            (64 / side.max(1)).max(1)
+        } else {
+            1
+        };
         let out_side = (side * scale).clamp(16, 256);
         let mut canvas = Canvas::new(out_side, out_side).ok()?;
         let mut draw = crate::render_state::default_sprite_draw([

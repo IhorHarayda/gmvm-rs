@@ -14,7 +14,8 @@ impl Vm {
         let get = |index: usize| args.get(index).cloned().unwrap_or_default();
         let num = |index: usize| args.get(index).map(Value::real).unwrap_or_default();
         let integer = |index: usize| args.get(index).map(Value::id).unwrap_or_default();
-        let selector_arg = |index: usize| args.get(index).and_then(Value::selector_id).unwrap_or(-4);
+        let selector_arg =
+            |index: usize| args.get(index).and_then(Value::selector_id).unwrap_or(-4);
         let yes = |index: usize| args.get(index).is_some_and(Value::truth);
         let text = |index: usize| get(index).to_string();
         let id = match context.this {
@@ -958,8 +959,7 @@ impl Vm {
                 if !doomed_layers.is_empty() {
                     for &inst_id in &self.world.order {
                         if let Some(inst) = self.world.instances.get(&inst_id) {
-                            if doomed_layers.contains(&inst.layer)
-                                && !target_ids.contains(&inst_id)
+                            if doomed_layers.contains(&inst.layer) && !target_ids.contains(&inst_id)
                             {
                                 target_ids.push(inst_id);
                             }
@@ -1060,10 +1060,15 @@ impl Vm {
             "layer_element_move" => {
                 let elem = integer(0);
                 let dst_selector = get(1);
-                if let Some(dst_idx) = self.world.layers.iter().position(|layer| match &dst_selector {
-                    Text(name) => name.eq_ignore_ascii_case(&layer.name),
-                    other => other.id() == layer.id,
-                }) {
+                if let Some(dst_idx) =
+                    self.world
+                        .layers
+                        .iter()
+                        .position(|layer| match &dst_selector {
+                            Text(name) => name.eq_ignore_ascii_case(&layer.name),
+                            other => other.id() == layer.id,
+                        })
+                {
                     let dst_layer_id = self.world.layers[dst_idx].id;
                     let dst_layer_depth = self.world.layers[dst_idx].depth;
                     if let Some(src_idx) = self
@@ -1118,9 +1123,9 @@ impl Vm {
                                 inst.depth_order = order;
                             }
                         }
-                    } else if let Some(src_idx) = self.world.layers.iter().position(|l| {
-                        matches!(&l.data, LayerData::Background(bg) if bg.element_id == elem)
-                    }) {
+                    } else if let Some(src_idx) = self.world.layers.iter().position(
+                        |l| matches!(&l.data, LayerData::Background(bg) if bg.element_id == elem),
+                    ) {
                         if src_idx != dst_idx {
                             let moved = std::mem::replace(
                                 &mut self.world.layers[src_idx].data,
@@ -1135,9 +1140,9 @@ impl Vm {
                                 self.world.layers[src_idx].data = moved;
                             }
                         }
-                    } else if let Some(src_idx) = self.world.layers.iter().position(|l| {
-                        matches!(&l.data, LayerData::TileMap(map) if map.element_id == elem)
-                    }) {
+                    } else if let Some(src_idx) = self.world.layers.iter().position(
+                        |l| matches!(&l.data, LayerData::TileMap(map) if map.element_id == elem),
+                    ) {
                         if src_idx != dst_idx {
                             let moved = std::mem::replace(
                                 &mut self.world.layers[src_idx].data,
@@ -1333,7 +1338,11 @@ impl Vm {
                     .iter_mut()
                     .find_map(|layer| layer.find_sprite_mut(elem));
                 let Some(sprite) = found else {
-                    return Ok(Some(if name.contains("_get_") { Int(-1) } else { Undefined }));
+                    return Ok(Some(if name.contains("_get_") {
+                        Int(-1)
+                    } else {
+                        Undefined
+                    }));
                 };
                 match name {
                     "layer_sprite_change" => {
@@ -1367,7 +1376,8 @@ impl Vm {
                     }
                     "layer_sprite_get_angle" => Real(sprite.angle),
                     "layer_sprite_blend" => {
-                        sprite.tint = (sprite.tint & 0xff00_0000) | (integer(1) as u32 & 0x00ff_ffff);
+                        sprite.tint =
+                            (sprite.tint & 0xff00_0000) | (integer(1) as u32 & 0x00ff_ffff);
                         Undefined
                     }
                     "layer_sprite_get_blend" => Int((sprite.tint & 0x00ff_ffff) as i32),
@@ -1419,7 +1429,8 @@ impl Vm {
             "layer_background_destroy" => {
                 let elem = integer(0);
                 for layer in &mut self.world.layers {
-                    if matches!(&layer.data, LayerData::Background(bg) if bg.element_id == elem || layer.id == elem) {
+                    if matches!(&layer.data, LayerData::Background(bg) if bg.element_id == elem || layer.id == elem)
+                    {
                         layer.data = LayerData::Empty;
                     }
                 }
@@ -1463,14 +1474,22 @@ impl Vm {
             | "layer_background_yscale"
             | "layer_background_get_yscale" => {
                 let elem = integer(0);
-                let found = self.world.layers.iter_mut().find_map(|layer| match &mut layer.data {
-                    LayerData::Background(bg) if bg.element_id == elem || layer.id == elem => {
-                        Some(bg)
-                    }
-                    _ => None,
-                });
+                let found = self
+                    .world
+                    .layers
+                    .iter_mut()
+                    .find_map(|layer| match &mut layer.data {
+                        LayerData::Background(bg) if bg.element_id == elem || layer.id == elem => {
+                            Some(bg)
+                        }
+                        _ => None,
+                    });
                 let Some(bg) = found else {
-                    return Ok(Some(if name.contains("_get_") { Int(-1) } else { Undefined }));
+                    return Ok(Some(if name.contains("_get_") {
+                        Int(-1)
+                    } else {
+                        Undefined
+                    }));
                 };
                 match name {
                     "layer_background_change" | "layer_background_sprite" => {
@@ -1574,7 +1593,11 @@ impl Vm {
                     .iter_mut()
                     .find_map(|layer| layer.find_tile_mut(elem));
                 let Some(tile) = found else {
-                    return Ok(Some(if name.contains("_get_") { Int(-1) } else { Undefined }));
+                    return Ok(Some(if name.contains("_get_") {
+                        Int(-1)
+                    } else {
+                        Undefined
+                    }));
                 };
                 match name {
                     "layer_tile_visible" => {
@@ -1658,7 +1681,8 @@ impl Vm {
             "layer_tilemap_destroy" => {
                 let elem = integer(0);
                 for layer in &mut self.world.layers {
-                    if matches!(&layer.data, LayerData::TileMap(map) if map.element_id == elem || layer.id == elem) {
+                    if matches!(&layer.data, LayerData::TileMap(map) if map.element_id == elem || layer.id == elem)
+                    {
                         layer.data = LayerData::Empty;
                     }
                 }
@@ -1706,26 +1730,28 @@ impl Vm {
                     })
                     .map(|l| l.position)
                     .unwrap_or([0.0, 0.0]);
-                let tileset_id = self
-                    .world
-                    .layers
-                    .iter()
-                    .find_map(|l| match &l.data {
-                        LayerData::TileMap(m) if l.id == target || m.element_id == target => {
-                            Some(m.tileset)
-                        }
-                        _ => None,
-                    });
+                let tileset_id = self.world.layers.iter().find_map(|l| match &l.data {
+                    LayerData::TileMap(m) if l.id == target || m.element_id == target => {
+                        Some(m.tileset)
+                    }
+                    _ => None,
+                });
                 let bg_info = tileset_id
                     .and_then(|ts| self.world.assets.graphics.background(ts))
                     .map(|bg| (bg.tile_size, bg.frames, bg.frame_us));
                 let tile_size = bg_info.map(|(sz, _, _)| sz).unwrap_or([1, 1]);
                 let ticks = self.world.ticks;
                 let fps = self.world.fps.max(1.0);
-                let map = self.world.layers.iter_mut().find_map(|l| match &mut l.data {
-                    LayerData::TileMap(m) if l.id == target || m.element_id == target => Some(m),
-                    _ => None,
-                });
+                let map = self
+                    .world
+                    .layers
+                    .iter_mut()
+                    .find_map(|l| match &mut l.data {
+                        LayerData::TileMap(m) if l.id == target || m.element_id == target => {
+                            Some(m)
+                        }
+                        _ => None,
+                    });
                 let Some(map) = map else {
                     return Ok(Some(Int(-1)));
                 };
@@ -1772,12 +1798,20 @@ impl Vm {
                     "tilemap_get_cell_x_at_pixel" => {
                         let tw = f64::from(tile_size[0].max(1));
                         let cx = ((num(1) - layer_pos[0] - map.position[0]) / tw).floor() as i32;
-                        Int(if cx >= 0 && (cx as usize) < map.width { cx } else { -1 })
+                        Int(if cx >= 0 && (cx as usize) < map.width {
+                            cx
+                        } else {
+                            -1
+                        })
                     }
                     "tilemap_get_cell_y_at_pixel" => {
                         let th = f64::from(tile_size[1].max(1));
                         let cy = ((num(2) - layer_pos[1] - map.position[1]) / th).floor() as i32;
-                        Int(if cy >= 0 && (cy as usize) < map.height { cy } else { -1 })
+                        Int(if cy >= 0 && (cy as usize) < map.height {
+                            cy
+                        } else {
+                            -1
+                        })
                     }
                     "tilemap_get_at_pixel" => {
                         let tw = f64::from(tile_size[0].max(1));
@@ -1814,21 +1848,38 @@ impl Vm {
             }
             "tile_set_mirror" => {
                 let bits = integer(0) as u32;
-                Int(if yes(1) { bits | (1 << 28) } else { bits & !(1 << 28) } as i32)
+                Int(if yes(1) {
+                    bits | (1 << 28)
+                } else {
+                    bits & !(1 << 28)
+                } as i32)
             }
             "tile_set_flip" => {
                 let bits = integer(0) as u32;
-                Int(if yes(1) { bits | (1 << 29) } else { bits & !(1 << 29) } as i32)
+                Int(if yes(1) {
+                    bits | (1 << 29)
+                } else {
+                    bits & !(1 << 29)
+                } as i32)
             }
             "tile_set_rotate" => {
                 let bits = integer(0) as u32;
-                Int(if yes(1) { bits | (1 << 30) } else { bits & !(1 << 30) } as i32)
+                Int(if yes(1) {
+                    bits | (1 << 30)
+                } else {
+                    bits & !(1 << 30)
+                } as i32)
             }
 
             // === Texture & UV Built-ins ===
             "sprite_get_texture" => {
                 let frame = if args.len() > 1 { num(1) } else { 0.0 };
-                match self.world.assets.graphics.sprite_texture_ref(integer(0), frame) {
+                match self
+                    .world
+                    .assets
+                    .graphics
+                    .sprite_texture_ref(integer(0), frame)
+                {
                     Some(tex) => Int(self.world.render.register_texture(tex)?),
                     None => Int(-1),
                 }
@@ -1838,23 +1889,29 @@ impl Vm {
                 if self.world.surface(surf_id).is_some()
                     || (surf_id == 0 && self.world.render.application_surface_enabled)
                 {
-                    Int(self.world.render.register_texture(TextureRef::Surface(surf_id))?)
+                    Int(self
+                        .world
+                        .render
+                        .register_texture(TextureRef::Surface(surf_id))?)
                 } else {
                     Int(-1)
                 }
             }
             "background_get_texture" | "tileset_get_texture" => {
-                match self.world.assets.graphics.background_texture_ref(integer(0)) {
+                match self
+                    .world
+                    .assets
+                    .graphics
+                    .background_texture_ref(integer(0))
+                {
                     Some(tex) => Int(self.world.render.register_texture(tex)?),
                     None => Int(-1),
                 }
             }
-            "font_get_texture" => {
-                match self.world.assets.graphics.font_texture_ref(integer(0)) {
-                    Some(tex) => Int(self.world.render.register_texture(tex)?),
-                    None => Int(-1),
-                }
-            }
+            "font_get_texture" => match self.world.assets.graphics.font_texture_ref(integer(0)) {
+                Some(tex) => Int(self.world.render.register_texture(tex)?),
+                None => Int(-1),
+            },
             _ => return Ok(None),
         };
         Ok(Some(ret))

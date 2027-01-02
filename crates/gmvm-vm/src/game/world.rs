@@ -1,5 +1,5 @@
-use super::vm_runtime::resolve_path_ci;
 use super::collision::*;
+use super::vm_runtime::resolve_path_ci;
 use super::*;
 
 impl World {
@@ -226,11 +226,9 @@ impl World {
                     && !self.deactivated.contains(&id)
                     && self.instances.contains_key(&id),
             ),
-            obj if obj >= 0 => self
-                .ancestor_counts
-                .get(obj as usize)
-                .copied()
-                .unwrap_or(0) as usize,
+            obj if obj >= 0 => {
+                self.ancestor_counts.get(obj as usize).copied().unwrap_or(0) as usize
+            }
             _ => 0,
         }
     }
@@ -359,30 +357,28 @@ impl World {
                     .unwrap_or_default();
                 Value::Real(value)
             }
-            BBoxLeft | BBoxTop | BBoxRight | BBoxBottom => {
-                Value::Real(
-                    self.bounds(id, [instance.x, instance.y])
-                        .map(|rect| match field {
-                            BBoxLeft => rect[0],
-                            BBoxTop => rect[1],
-                            BBoxRight => {
-                                if rect[2] > rect[0] {
-                                    rect[2] - 1.0
-                                } else {
-                                    rect[0]
-                                }
+            BBoxLeft | BBoxTop | BBoxRight | BBoxBottom => Value::Real(
+                self.bounds(id, [instance.x, instance.y])
+                    .map(|rect| match field {
+                        BBoxLeft => rect[0],
+                        BBoxTop => rect[1],
+                        BBoxRight => {
+                            if rect[2] > rect[0] {
+                                rect[2] - 1.0
+                            } else {
+                                rect[0]
                             }
-                            _ => {
-                                if rect[3] > rect[1] {
-                                    rect[3] - 1.0
-                                } else {
-                                    rect[1]
-                                }
+                        }
+                        _ => {
+                            if rect[3] > rect[1] {
+                                rect[3] - 1.0
+                            } else {
+                                rect[1]
                             }
-                        })
-                        .unwrap_or_default(),
-                )
-            }
+                        }
+                    })
+                    .unwrap_or_default(),
+            ),
         })
     }
 
@@ -524,9 +520,9 @@ impl World {
             Id | ObjectIndex => {
                 return Err(Error::new(format!("read-only instance property {field:?}")));
             }
-            SpriteWidth | SpriteHeight | SpriteXOffset | SpriteYOffset | ImageNumber
-            | BBoxLeft | BBoxTop | BBoxRight | BBoxBottom | InstanceCount | InSequence
-            | SequenceInstance | DrawnBySequence => {}
+            SpriteWidth | SpriteHeight | SpriteXOffset | SpriteYOffset | ImageNumber | BBoxLeft
+            | BBoxTop | BBoxRight | BBoxBottom | InstanceCount | InSequence | SequenceInstance
+            | DrawnBySequence => {}
         }
         Ok(())
     }
@@ -562,12 +558,8 @@ impl World {
                 .get("room_last")
                 .cloned()
                 .unwrap_or(Value::Int(self.assets.rooms.len() as i32 - 1)),
-            RoomWidth => {
-                Value::Int(self.room_asset().map(|room| room.width).unwrap_or(0) as i32)
-            }
-            RoomHeight => {
-                Value::Int(self.room_asset().map(|room| room.height).unwrap_or(0) as i32)
-            }
+            RoomWidth => Value::Int(self.room_asset().map(|room| room.width).unwrap_or(0) as i32),
+            RoomHeight => Value::Int(self.room_asset().map(|room| room.height).unwrap_or(0) as i32),
             RoomCaption => Value::Text(Arc::from(
                 self.render
                     .window_caption
@@ -798,10 +790,7 @@ impl World {
             let [vx, vy, vw, vh] = view.rect;
             let [px, py, pw, ph] = view.port;
             if pw > 0.0 && ph > 0.0 {
-                return [
-                    vx + (mx - px) * (vw / pw),
-                    vy + (my - py) * (vh / ph),
-                ];
+                return [vx + (mx - px) * (vw / pw), vy + (my - py) * (vh / ph)];
             }
         }
         [mx, my]
@@ -912,7 +901,11 @@ impl World {
     }
 
     #[inline]
-    pub(super) fn instance_collider(&self, instance: &Instance, position: [f64; 2]) -> Option<Collider<'_>> {
+    pub(super) fn instance_collider(
+        &self,
+        instance: &Instance,
+        position: [f64; 2],
+    ) -> Option<Collider<'_>> {
         let sprite = self.instance_sprite(instance)?;
         let xscale = instance.image_xscale;
         let yscale = instance.image_yscale;
@@ -933,7 +926,12 @@ impl World {
                 0.0,
                 1.0,
                 [min_x, min_y, max_x, max_y],
-                [[min_x, min_y], [max_x, min_y], [max_x, max_y], [min_x, max_y]],
+                [
+                    [min_x, min_y],
+                    [max_x, min_y],
+                    [max_x, max_y],
+                    [min_x, max_y],
+                ],
             )
         } else {
             let (sin, cos) = instance.image_angle.to_radians().sin_cos();
@@ -963,7 +961,8 @@ impl World {
             let mask_idx = if sprite.masks.len() == 1 {
                 0
             } else {
-                ((instance.image_index + 1e-9).floor() as i64).rem_euclid(sprite.masks.len() as i64) as usize
+                ((instance.image_index + 1e-9).floor() as i64).rem_euclid(sprite.masks.len() as i64)
+                    as usize
             };
             let stride = (sprite.size[0] as usize).div_ceil(8);
             ColliderKind::Precise {
@@ -1652,7 +1651,12 @@ impl World {
         Ok(())
     }
 
-    pub fn paint_rectangle_filled(&mut self, lo: [f64; 2], hi: [f64; 2], colors: [[u8; 4]; 4]) -> Result<()> {
+    pub fn paint_rectangle_filled(
+        &mut self,
+        lo: [f64; 2],
+        hi: [f64; 2],
+        colors: [[u8; 4]; 4],
+    ) -> Result<()> {
         if self.needs_gpu_batch() {
             let corners = [
                 [lo[0], lo[1]],
@@ -1667,7 +1671,11 @@ impl World {
                 }
             }
         }
-        if self.render.current_shader >= 0 && colors[0] == colors[1] && colors[0] == colors[2] && colors[0] == colors[3] {
+        if self.render.current_shader >= 0
+            && colors[0] == colors[1]
+            && colors[0] == colors[2]
+            && colors[0] == colors[3]
+        {
             let color = Color(
                 u32::from(colors[0][0])
                     | (u32::from(colors[0][1]) << 8)
@@ -1953,9 +1961,7 @@ impl World {
         part: Option<[f64; 4]>,
         background: bool,
     ) -> Option<crate::gpu_cmd::GpuDrawBatch> {
-        if style.id < 0
-            || style.scale.contains(&0.0)
-            || !style.scale.iter().all(|n| n.is_finite())
+        if style.id < 0 || style.scale.contains(&0.0) || !style.scale.iter().all(|n| n.is_finite())
         {
             return None;
         }
@@ -2055,7 +2061,12 @@ impl World {
         let ly1 = (dy + dh - origin[1]) * scale[1];
         let [px, py] = style.position;
         let corners = if style.angle == 0.0 {
-            [[px + lx0, py + ly0], [px + lx1, py + ly0], [px + lx1, py + ly1], [px + lx0, py + ly1]]
+            [
+                [px + lx0, py + ly0],
+                [px + lx1, py + ly0],
+                [px + lx1, py + ly1],
+                [px + lx0, py + ly1],
+            ]
         } else {
             let (sin, cos) = style.angle.to_radians().sin_cos();
             let rot = |lx: f64, ly: f64| [px + lx * cos + ly * sin, py - lx * sin + ly * cos];
@@ -2091,7 +2102,12 @@ impl World {
         let ly1 = rh * style.scale[1];
         let [px, py] = style.position;
         let corners = if style.angle == 0.0 {
-            [[px + lx0, py + ly0], [px + lx1, py + ly0], [px + lx1, py + ly1], [px + lx0, py + ly1]]
+            [
+                [px + lx0, py + ly0],
+                [px + lx1, py + ly0],
+                [px + lx1, py + ly1],
+                [px + lx0, py + ly1],
+            ]
         } else {
             let (sin, cos) = style.angle.to_radians().sin_cos();
             let rot = |lx: f64, ly: f64| [px + lx * cos + ly * sin, py - lx * sin + ly * cos];
@@ -2332,7 +2348,11 @@ impl World {
         let gpu_verts: Vec<crate::gpu_cmd::GpuVertex> = vertices
             .iter()
             .map(|v| crate::gpu_cmd::GpuVertex {
-                pos: [v.position[0] as f32, v.position[1] as f32, v.position[2] as f32],
+                pos: [
+                    v.position[0] as f32,
+                    v.position[1] as f32,
+                    v.position[2] as f32,
+                ],
                 uv: [v.uv[0] as f32, v.uv[1] as f32],
                 color: [
                     f32::from(v.color[0]) / 255.0,
@@ -2550,10 +2570,12 @@ impl World {
         if step.iter().any(|&v| v <= 0.0 || !v.is_finite()) {
             return Ok(());
         }
-        let visible = self
-            .canvas_target()
-            .map(|c| c.visible_rect())
-            .unwrap_or([0.0, 0.0, f64::from(sw), f64::from(sh)]);
+        let visible = self.canvas_target().map(|c| c.visible_rect()).unwrap_or([
+            0.0,
+            0.0,
+            f64::from(sw),
+            f64::from(sh),
+        ]);
         let start = [
             visible[0] + (style.position[0] - visible[0]).rem_euclid(step[0]) - step[0],
             visible[1] + (style.position[1] - visible[1]).rem_euclid(step[1]) - step[1],
@@ -2562,10 +2584,7 @@ impl World {
         let ny = ((visible[3] / step[1]).ceil() as usize).min(256) + 2;
         for y in 0..ny {
             for x in 0..nx {
-                style.position = [
-                    start[0] + x as f64 * step[0],
-                    start[1] + y as f64 * step[1],
-                ];
+                style.position = [start[0] + x as f64 * step[0], start[1] + y as f64 * step[1]];
                 self.surface_draw(id, style.clone(), None)?;
             }
         }
@@ -2868,7 +2887,12 @@ impl World {
         }
     }
 
-    pub(super) fn begin_view(&mut self, view: &ActiveView, port_extent: (u32, u32), full_target: bool) {
+    pub(super) fn begin_view(
+        &mut self,
+        view: &ActiveView,
+        port_extent: (u32, u32),
+        full_target: bool,
+    ) {
         self.variables
             .insert(Arc::from("view_current"), Value::Int(view.index as i32));
         let Some(room) = self.room_asset() else {
@@ -2925,10 +2949,22 @@ impl World {
                         let rw = if rw.abs() < 1e-6 { 1.0 } else { rw };
                         let rh = if rh.abs() < 1e-6 { 1.0 } else { rh };
                         [
-                            2.0 / rw, 0.0, 0.0, 0.0,
-                            0.0, -2.0 / rh, 0.0, 0.0,
-                            0.0, 0.0, 1.0 / 32000.0, 0.0,
-                            -1.0 - 2.0 * rx / rw, 1.0 + 2.0 * ry / rh, 0.5, 1.0,
+                            2.0 / rw,
+                            0.0,
+                            0.0,
+                            0.0,
+                            0.0,
+                            -2.0 / rh,
+                            0.0,
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0 / 32000.0,
+                            0.0,
+                            -1.0 - 2.0 * rx / rw,
+                            1.0 + 2.0 * ry / rh,
+                            0.5,
+                            1.0,
                         ]
                     }
                 });
@@ -2962,7 +2998,10 @@ pub(super) fn make_audio_bus_struct(id: i32) -> Value {
     let mut fields = crate::value::FxHashMap::default();
     fields.insert(Arc::from("bypass"), Value::Bool(false));
     fields.insert(Arc::from("gain"), Value::Real(1.0));
-    fields.insert(Arc::from("effects"), Value::array(vec![Value::Undefined; 8]));
+    fields.insert(
+        Arc::from("effects"),
+        Value::array(vec![Value::Undefined; 8]),
+    );
     fields.insert(Arc::from("__bus_id"), Value::Int(id));
     Value::object(fields)
 }
@@ -3102,7 +3141,6 @@ pub(super) fn lerp_bgr_u32(c1: u32, c2: u32, t: f64) -> u32 {
     };
     mix(0) | mix(8) | mix(16)
 }
-
 
 pub(super) fn shared_save_namespace(name: &str, display_name: &str) -> String {
     let lower_name = name.to_ascii_lowercase();

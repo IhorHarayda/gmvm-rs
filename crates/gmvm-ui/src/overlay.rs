@@ -11,8 +11,8 @@ use crate::overscroll::stretch_scroll_area;
 use crate::settings_panel::{HotkeysPanelState, ui_about_panel, ui_help_panel, ui_settings_panel};
 use crate::state::{UiSettings, detect_game_source, launch_game};
 use crate::theme::{
-    M3Colors, ThemePreset, apply_m3_theme, draw_m3_snackbar, m3_badge, m3_card, m3_chip, m3_icon_close_button, m3_sliding_tabs, m3_filled_button,
-    m3_section_title, m3_tonal_button,
+    M3Colors, ThemePreset, apply_m3_theme, draw_m3_snackbar, m3_badge, m3_card, m3_chip,
+    m3_filled_button, m3_icon_close_button, m3_section_title, m3_sliding_tabs, m3_tonal_button,
 };
 use crate::tools_panel::ToolsPanelState;
 
@@ -108,33 +108,33 @@ impl OverlayApp {
             ui.add_space(8.0);
             let game_active = !self.info.game_title.trim().is_empty();
             ui.add_enabled_ui(!game_active, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if m3_filled_button(ui, s.open_game_btn).clicked()
-                    && let Some(path) = crate::file_dialog::pick_file(
-                        "GameMaker / Archives",
-                        &["win", "unx", "ios", "droid", "gmpk", "zip"],
-                    )
-                {
-                    match detect_game_source(&path).and_then(|g| {
-                        self.settings.record_recent(g.clone());
-                        launch_game(&g, &self.settings)
-                    }) {
-                        Ok((_child, msg)) => self.toast = Some(ToastSnackbar::new(msg, false)),
-                        Err(e) => self.toast = Some(ToastSnackbar::new(e, true)),
+                ui.horizontal_wrapped(|ui| {
+                    if m3_filled_button(ui, s.open_game_btn).clicked()
+                        && let Some(path) = crate::file_dialog::pick_file(
+                            "GameMaker / Archives",
+                            &["win", "unx", "ios", "droid", "gmpk", "zip"],
+                        )
+                    {
+                        match detect_game_source(&path).and_then(|g| {
+                            self.settings.record_recent(g.clone());
+                            launch_game(&g, &self.settings)
+                        }) {
+                            Ok((_child, msg)) => self.toast = Some(ToastSnackbar::new(msg, false)),
+                            Err(e) => self.toast = Some(ToastSnackbar::new(e, true)),
+                        }
                     }
-                }
-                if m3_tonal_button(ui, s.open_folder_btn).clicked()
-                    && let Some(path) = crate::file_dialog::pick_folder()
-                {
-                    match detect_game_source(&path).and_then(|g| {
-                        self.settings.record_recent(g.clone());
-                        launch_game(&g, &self.settings)
-                    }) {
-                        Ok((_child, msg)) => self.toast = Some(ToastSnackbar::new(msg, false)),
-                        Err(e) => self.toast = Some(ToastSnackbar::new(e, true)),
+                    if m3_tonal_button(ui, s.open_folder_btn).clicked()
+                        && let Some(path) = crate::file_dialog::pick_folder()
+                    {
+                        match detect_game_source(&path).and_then(|g| {
+                            self.settings.record_recent(g.clone());
+                            launch_game(&g, &self.settings)
+                        }) {
+                            Ok((_child, msg)) => self.toast = Some(ToastSnackbar::new(msg, false)),
+                            Err(e) => self.toast = Some(ToastSnackbar::new(e, true)),
+                        }
                     }
-                }
-            });
+                });
             });
         });
 
@@ -165,7 +165,9 @@ impl OverlayApp {
                                 .clicked()
                             {
                                 match launch_game(game, &self.settings) {
-                                    Ok((_child, msg)) => self.toast = Some(ToastSnackbar::new(msg, false)),
+                                    Ok((_child, msg)) => {
+                                        self.toast = Some(ToastSnackbar::new(msg, false))
+                                    }
                                     Err(e) => self.toast = Some(ToastSnackbar::new(e, true)),
                                 }
                             }
@@ -320,17 +322,24 @@ impl OverlayApp {
 
                     let overscroll = self.settings.overscroll_enabled;
                     let tab_alpha = self.tab_anim.opacity();
-                    stretch_scroll_area(ui, ("overlay_scroll", self.tab as usize), overscroll, |ui| {
-                        ui.multiply_opacity(tab_alpha);
-                        match self.tab {
-                            OverlayTab::Game => self.ui_game_tab(ui, s),
-                            OverlayTab::Tools => self.tools.ui(ui, s),
-                            OverlayTab::Hotkeys => self.hotkeys.ui(ui, s),
-                            OverlayTab::Settings => ui_settings_panel(ui, &mut self.settings, s),
-                            OverlayTab::Help => ui_help_panel(ui, s),
-                            OverlayTab::About => ui_about_panel(ui, s),
-                        }
-                    });
+                    stretch_scroll_area(
+                        ui,
+                        ("overlay_scroll", self.tab as usize),
+                        overscroll,
+                        |ui| {
+                            ui.multiply_opacity(tab_alpha);
+                            match self.tab {
+                                OverlayTab::Game => self.ui_game_tab(ui, s),
+                                OverlayTab::Tools => self.tools.ui(ui, s),
+                                OverlayTab::Hotkeys => self.hotkeys.ui(ui, s),
+                                OverlayTab::Settings => {
+                                    ui_settings_panel(ui, &mut self.settings, s)
+                                }
+                                OverlayTab::Help => ui_help_panel(ui, s),
+                                OverlayTab::About => ui_about_panel(ui, s),
+                            }
+                        },
+                    );
                 });
             });
 

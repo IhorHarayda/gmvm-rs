@@ -1,13 +1,13 @@
 //! Hotkeys, Settings (with EN/UK language switcher), Help, and About panels.
 
-use egui::{Vec2, RichText, Slider, Ui};
+use egui::{RichText, Slider, Ui, Vec2};
 use gmvm_core::hotkeys::HotkeyConfig;
 
 use crate::i18n::{Lang, Strings};
 use crate::state::UiSettings;
-use crate::theme::{ThemePreset, m3_theme_chip,
-    M3Colors, m3_badge, m3_card, m3_chip, m3_filled_button, m3_outlined_button,
-    m3_section_title, m3_text_field,
+use crate::theme::{
+    M3Colors, ThemePreset, m3_badge, m3_card, m3_chip, m3_filled_button, m3_outlined_button,
+    m3_section_title, m3_text_field, m3_theme_chip,
 };
 
 pub struct HotkeysPanelState {
@@ -132,9 +132,10 @@ pub fn ui_settings_panel(ui: &mut Ui, settings: &mut UiSettings, s: &Strings) {
         ui.horizontal(|ui| {
             ui.label(s.volume_label);
             if ui
-                .add(Slider::new(&mut settings.volume, 0.0..=1.0).custom_formatter(|v, _| {
-                    format!("{}%", (v * 100.0).round() as i32)
-                }))
+                .add(
+                    Slider::new(&mut settings.volume, 0.0..=1.0)
+                        .custom_formatter(|v, _| format!("{}%", (v * 100.0).round() as i32)),
+                )
                 .changed()
             {
                 changed = true;
@@ -142,8 +143,7 @@ pub fn ui_settings_panel(ui: &mut Ui, settings: &mut UiSettings, s: &Strings) {
         });
         ui.horizontal(|ui| {
             ui.label(s.extra_args_label);
-            if m3_text_field(ui, &mut settings.extra_args, 220.0).changed()
-            {
+            if m3_text_field(ui, &mut settings.extra_args, 220.0).changed() {
                 changed = true;
             }
         });
@@ -202,7 +202,11 @@ pub fn ui_help_panel(ui: &mut Ui, s: &Strings) {
     m3_card(ui, |ui| {
         m3_section_title(ui, s.help_title);
         ui.add_space(6.0);
-        ui.label(RichText::new(s.help_body).size(13.5).color(M3Colors::on_surface()));
+        ui.label(
+            RichText::new(s.help_body)
+                .size(13.5)
+                .color(M3Colors::on_surface()),
+        );
     });
 }
 

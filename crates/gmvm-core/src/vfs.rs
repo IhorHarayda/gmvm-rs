@@ -104,7 +104,10 @@ mod imp {
 
     fn record_save_event(key: &str, written: bool) {
         if is_save_key(key) {
-            save_events().lock().unwrap().insert(key.to_string(), written);
+            save_events()
+                .lock()
+                .unwrap()
+                .insert(key.to_string(), written);
         }
     }
 
@@ -183,7 +186,10 @@ mod imp {
         if key.is_empty() {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "empty path"));
         }
-        store().lock().unwrap().insert(key.clone(), data.as_ref().to_vec());
+        store()
+            .lock()
+            .unwrap()
+            .insert(key.clone(), data.as_ref().to_vec());
         record_save_event(&key, true);
         Ok(())
     }

@@ -11,22 +11,21 @@ use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-
 mod assets;
 mod collision;
 mod input;
 mod instance;
-mod vm_runtime;
-mod world;
 #[cfg(test)]
 mod tests;
+mod vm_runtime;
+mod world;
 
 pub use assets::{AnimCurve, AnimCurveChannel, AnimCurvePoint, GameAssets, PathAsset};
 pub(crate) use collision::{CollisionShape, overlaps};
 pub(crate) use input::Input;
 pub(crate) use instance::Instance;
-pub(crate) use world::make_audio_effect_struct;
 use world::make_audio_bus_struct;
+pub(crate) use world::make_audio_effect_struct;
 
 const MAX_INSTANCES: usize = 100_000;
 
@@ -102,7 +101,6 @@ pub struct Room {
     pub views_enabled: bool,
     pub views: Vec<View>,
 }
-
 
 pub(super) struct GameChange {
     archive: PathBuf,

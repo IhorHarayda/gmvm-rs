@@ -273,16 +273,15 @@ impl Value {
                     a.integer() == b.integer()
                 }
             }
-            (Self::Text(text), num) | (num, Self::Text(text)) if num.is_number() => {
-                text.trim()
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|parsed| parsed.is_finite())
-                    .is_some_and(|parsed| {
-                        let b = num.real();
-                        parsed == b || (parsed - b).abs() <= epsilon
-                    })
-            }
+            (Self::Text(text), num) | (num, Self::Text(text)) if num.is_number() => text
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|parsed| parsed.is_finite())
+                .is_some_and(|parsed| {
+                    let b = num.real();
+                    parsed == b || (parsed - b).abs() <= epsilon
+                }),
             _ => false,
         }
     }

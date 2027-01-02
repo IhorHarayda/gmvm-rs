@@ -207,10 +207,7 @@ mod tests {
 
     #[test]
     fn hotkey_round_trip_and_parse() {
-        let dir = std::env::temp_dir().join(format!(
-            "gmvm_hotkeys_test_{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("gmvm_hotkeys_test_{}", std::process::id()));
         let path = dir.join("hotkeys.json");
         let mut cfg = HotkeyConfig::default();
         cfg.screenshot = "F9".into();

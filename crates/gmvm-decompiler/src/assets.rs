@@ -1,7 +1,7 @@
+use gmvm_core::Result;
 use gmvm_core::archive::Archive;
 use gmvm_core::program::Program;
 use gmvm_core::value::FxHashMap;
-use gmvm_core::Result;
 use std::sync::Arc;
 
 /// GameMaker typed asset reference kinds (matching GMS2.3+ `pushref` high byte).
@@ -171,7 +171,6 @@ fn read_named_list(archive: &Archive<'_>, tag: &[u8; 4]) -> Result<Vec<Arc<str>>
     Ok(out)
 }
 
-
 fn read_versioned_named_list(archive: &Archive<'_>, tag: &[u8; 4]) -> Result<Vec<Arc<str>>> {
     let Some(range) = archive.range(tag) else {
         return Ok(Vec::new());
@@ -285,7 +284,8 @@ fn compute_code_ranges(program: &Program) -> (Vec<(usize, usize)>, Vec<Option<us
 
         // The first code at entry == 0 is the root/parent for any nested child entries in this body.
         let root_cid = cids[0];
-        let mut unique_entries: Vec<usize> = cids.iter().map(|&cid| program.codes[cid].entry).collect();
+        let mut unique_entries: Vec<usize> =
+            cids.iter().map(|&cid| program.codes[cid].entry).collect();
         unique_entries.sort_unstable();
         unique_entries.dedup();
 
@@ -296,8 +296,12 @@ fn compute_code_ranges(program: &Program) -> (Vec<(usize, usize)>, Vec<Option<us
                 ranges[cid] = (start, body_len);
             } else {
                 // Child function: GMS2 places a `Branch(after_child)` right at `start - 1`.
-                let branch_end = if start > 0 && insns[start - 1].opcode == gmvm_core::bytecode::Opcode::Branch {
-                    insns[start - 1].target.filter(|&t| t > start && t <= body_len)
+                let branch_end = if start > 0
+                    && insns[start - 1].opcode == gmvm_core::bytecode::Opcode::Branch
+                {
+                    insns[start - 1]
+                        .target
+                        .filter(|&t| t > start && t <= body_len)
                 } else {
                     None
                 };

@@ -560,9 +560,7 @@ impl Vm {
             }
             PushLocal => {
                 let slot = instruction.local_slot;
-                let value = if slot != u16::MAX
-                    && instruction.variable_access() == 0xa0
-                {
+                let value = if slot != u16::MAX && instruction.variable_access() == 0xa0 {
                     self.locals_stack[frame.locals_base + usize::from(slot)].clone()
                 } else {
                     self.load_variable(frame, instruction)?
@@ -829,9 +827,11 @@ impl Vm {
                     (method.target.clone(), method.receiver.clone(), true)
                 }
             }
-            Value::Int(_) | Value::Long(_) | Value::Real(_) | Value::Asset(_) => {
-                (Callable::Code(self.script_code(value.id())?), receiver, false)
-            }
+            Value::Int(_) | Value::Long(_) | Value::Real(_) | Value::Asset(_) => (
+                Callable::Code(self.script_code(value.id())?),
+                receiver,
+                false,
+            ),
             _ => return Err(Error::new(format!("{value} is not callable"))),
         };
         let mut call = context.clone();
@@ -1062,7 +1062,8 @@ impl Vm {
         // (matching GMS2 `Object_GetAlarm` with ARRAY_INDEX_NO_INDEX, e.g. Ch4
         // `obj_incense_bullet` `if (alarm < 0) { alarm[0] = 1; }`).
         if inst_field == Some(InstField::Alarm) {
-            if let Ok(Receiver::Instance(inst_id)) = self.resolve_receiver(&selector, &frame.context)
+            if let Ok(Receiver::Instance(inst_id)) =
+                self.resolve_receiver(&selector, &frame.context)
             {
                 if let Some(inst) = self.world.instances.get(&inst_id) {
                     return Ok(Value::Int(inst.get_alarm(index.unwrap_or(0))));
@@ -1504,12 +1505,14 @@ impl Vm {
                 let targets = self.world.select(scope);
                 if let Some(field) = inst_field {
                     for inst_id in targets {
-                        self.world.set_instance_field(inst_id, field, value.clone())?;
+                        self.world
+                            .set_instance_field(inst_id, field, value.clone())?;
                     }
                 } else {
                     let name = self.program.symbols[sym_id].name.clone();
                     for inst_id in targets {
-                        self.world.set_instance_var(inst_id, name.clone(), value.clone())?;
+                        self.world
+                            .set_instance_var(inst_id, name.clone(), value.clone())?;
                     }
                 }
                 return Ok(());
@@ -1772,9 +1775,7 @@ fn instance_id_candidate(value: &Value) -> Option<i32> {
             Some(*id as i32)
         }
         Value::Real(v)
-            if *v >= f64::from(INSTANCE_BASE)
-                && *v <= f64::from(i32::MAX)
-                && v.fract() == 0.0 =>
+            if *v >= f64::from(INSTANCE_BASE) && *v <= f64::from(i32::MAX) && v.fract() == 0.0 =>
         {
             Some(*v as i32)
         }
@@ -1815,5 +1816,3 @@ fn compare(kind: u8, a: &Value, b: &Value, epsilon: f64) -> Result<bool> {
         _ => return Err(Error::new(format!("invalid comparison type {kind}"))),
     })
 }
-
-

@@ -1,8 +1,8 @@
 //! GameMaker Sequences (`SEQN` chunk parser, runtime sequence assets, and layer sequence playback).
 
+use crate::Result;
 use crate::archive::Archive;
 use crate::graphics::{Canvas, Color, Graphics, SpriteDraw};
-use crate::Result;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -117,7 +117,14 @@ pub struct LayerSequenceInstance {
 }
 
 impl LayerSequenceInstance {
-    pub fn new(element_id: i32, layer_id: i32, sequence_id: i32, x: f64, y: f64, length: f64) -> Self {
+    pub fn new(
+        element_id: i32,
+        layer_id: i32,
+        sequence_id: i32,
+        x: f64,
+        y: f64,
+        length: f64,
+    ) -> Self {
         Self {
             element_id,
             layer_id,
@@ -147,7 +154,11 @@ impl LayerSequenceInstance {
                 a.playback,
                 a.playback_speed,
                 a.playback_speed_type,
-                if a.length > 0.0 { a.length } else { self.length },
+                if a.length > 0.0 {
+                    a.length
+                } else {
+                    self.length
+                },
             ),
             None => (SequencePlayback::OneShot, 1.0, 1, self.length),
         };
@@ -210,8 +221,18 @@ pub fn eval_track_vec(keys: &[SequenceKeyframe], frame: f64, default: &[f64]) ->
             let n = a.values.len().max(b.values.len()).max(default.len());
             let mut out = Vec::with_capacity(n);
             for i in 0..n {
-                let va = a.values.get(i).copied().or_else(|| default.get(i).copied()).unwrap_or(0.0);
-                let vb = b.values.get(i).copied().or_else(|| default.get(i).copied()).unwrap_or(va);
+                let va = a
+                    .values
+                    .get(i)
+                    .copied()
+                    .or_else(|| default.get(i).copied())
+                    .unwrap_or(0.0);
+                let vb = b
+                    .values
+                    .get(i)
+                    .copied()
+                    .or_else(|| default.get(i).copied())
+                    .unwrap_or(va);
                 out.push(va + (vb - va) * t);
             }
             return out;

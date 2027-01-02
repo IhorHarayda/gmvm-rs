@@ -2,12 +2,12 @@
 
 pub use gmvm_audio as audio;
 pub use gmvm_audio::{AudioOutput, SAMPLE_RATE};
+#[cfg(not(target_arch = "wasm32"))]
+pub use gmvm_core::hotkeys;
 pub use gmvm_core::{
     Error, INSTANCE_BASE, Program, Result, Value, archive, buffers, bytecode, crypto, gamepad, ini,
     profile, program, text_files, value, vfs,
 };
-#[cfg(not(target_arch = "wasm32"))]
-pub use gmvm_core::hotkeys;
 #[cfg(feature = "gpu")]
 pub use gmvm_gfx::gpu;
 pub use gmvm_gfx::{

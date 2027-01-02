@@ -260,7 +260,6 @@ pub(super) fn decode_png(encoded: &[u8]) -> Result<Image> {
     })
 }
 
-
 /// Extract the primary application icon (`RT_GROUP_ICON` -> `RT_ICON`) from a Windows PE `.exe`.
 pub fn decode_pe_icon(pe: &[u8]) -> Option<Canvas> {
     let u16_at = |off: usize| -> Option<u16> {
@@ -342,7 +341,11 @@ pub fn decode_pe_icon(pe: &[u8]) -> Option<Canvas> {
                         if e + 14 > blob.len() {
                             break;
                         }
-                        let w = if blob[e] == 0 { 256u32 } else { u32::from(blob[e]) };
+                        let w = if blob[e] == 0 {
+                            256u32
+                        } else {
+                            u32::from(blob[e])
+                        };
                         let bpp = u32::from(u16::from_le_bytes([blob[e + 6], blob[e + 7]]));
                         let iid = u16::from_le_bytes([blob[e + 12], blob[e + 13]]);
                         // Prefer 32bpp icons up to 128-256px

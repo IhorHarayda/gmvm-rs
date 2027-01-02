@@ -98,10 +98,7 @@ fn watch(vm: &Vm, obj: &str, fields: &[&str]) -> Vec<InstInfo> {
 }
 
 fn global_f64(vm: &Vm, name: &str) -> f64 {
-    vm.globals
-        .get(name)
-        .map(|v| v.real())
-        .unwrap_or(0.0)
+    vm.globals.get(name).map(|v| v.real()).unwrap_or(0.0)
 }
 
 fn global_i32(vm: &Vm, name: &str) -> i32 {
@@ -110,11 +107,7 @@ fn global_i32(vm: &Vm, name: &str) -> i32 {
 
 fn global_arr_f64(vm: &Vm, name: &str, idx: usize) -> f64 {
     match vm.globals.get(name) {
-        Some(Value::Array(arr)) => arr
-            .borrow()
-            .get(idx)
-            .map(|v| v.real())
-            .unwrap_or(0.0),
+        Some(Value::Array(arr)) => arr.borrow().get(idx).map(|v| v.real()).unwrap_or(0.0),
         _ => 0.0,
     }
 }
@@ -238,12 +231,15 @@ impl KnightTas {
                     if off + 4 > data_win.len() {
                         break;
                     }
-                    let ptr = u32::from_le_bytes(data_win[off..off + 4].try_into().unwrap()) as usize;
+                    let ptr =
+                        u32::from_le_bytes(data_win[off..off + 4].try_into().unwrap()) as usize;
                     if ptr + 4 <= data_win.len() {
-                        let sptr = u32::from_le_bytes(data_win[ptr..ptr + 4].try_into().unwrap()) as usize;
+                        let sptr =
+                            u32::from_le_bytes(data_win[ptr..ptr + 4].try_into().unwrap()) as usize;
                         if sptr < data_win.len() {
                             if let Some(nul) = data_win[sptr..].iter().position(|&b| b == 0) {
-                                let name = String::from_utf8_lossy(&data_win[sptr..sptr + nul]).into_owned();
+                                let name = String::from_utf8_lossy(&data_win[sptr..sptr + nul])
+                                    .into_owned();
                                 self.knight_obj_names.insert(i as i32, name);
                             }
                         }
@@ -267,7 +263,11 @@ impl KnightTas {
         let room = loc.rsplit(" / ").next().unwrap_or(&loc).to_string();
         if room != self.last_room {
             if self.verbose {
-                eprintln!("[f{:05}] ROOM -> {room} (plot={})", self.frame, global_i32(vm, "plot"));
+                eprintln!(
+                    "[f{:05}] ROOM -> {room} (plot={})",
+                    self.frame,
+                    global_i32(vm, "plot")
+                );
             }
             self.last_room = room.clone();
             self.ow_frames = 0;
@@ -288,7 +288,24 @@ impl KnightTas {
             global_arr_f64(vm, "hp", 2),
             global_arr_f64(vm, "hp", 3),
         ];
-        let knight_list = watch(vm, "obj_knight_enemy", &["myattack", "attack", "turn", "con", "phase", "finalattack", "x", "y", "bbox_left", "bbox_top", "bbox_right", "bbox_bottom"]);
+        let knight_list = watch(
+            vm,
+            "obj_knight_enemy",
+            &[
+                "myattack",
+                "attack",
+                "turn",
+                "con",
+                "phase",
+                "finalattack",
+                "x",
+                "y",
+                "bbox_left",
+                "bbox_top",
+                "bbox_right",
+                "bbox_bottom",
+            ],
+        );
         let in_knight_battle = fighting == 1 && !knight_list.is_empty();
         if in_knight_battle && !self.seen_knight_battle {
             self.seen_knight_battle = true;
@@ -350,7 +367,10 @@ impl KnightTas {
             );
         }
 
-        if self.verbose && fighting == 1 && (mnfight != self.last_mnfight || myfight != self.last_myfight) {
+        if self.verbose
+            && fighting == 1
+            && (mnfight != self.last_mnfight || myfight != self.last_myfight)
+        {
             let kinfo = knight_list
                 .first()
                 .map(|k| {
@@ -379,7 +399,15 @@ impl KnightTas {
         {
             self.drive_menu(vm, &room)
         } else if fighting == 1 {
-            self.drive_battle(vm, myfight, mnfight, bmenuno, charturn, tension, &knight_list)
+            self.drive_battle(
+                vm,
+                myfight,
+                mnfight,
+                bmenuno,
+                charturn,
+                tension,
+                &knight_list,
+            )
         } else {
             self.drive_overworld(vm, &room, interact)
         };
@@ -389,24 +417,77 @@ impl KnightTas {
     }
 
     fn dump_hit_debug(&self, vm: &Vm) {
-        let hearts = watch(vm, "obj_heart", &["x", "y", "bbox_left", "bbox_top", "bbox_right", "bbox_bottom", "wspeed", "inv"]);
-        let boxes = watch(vm, "obj_growtangle", &["x", "y", "bbox_left", "bbox_top", "bbox_right", "bbox_bottom", "image_xscale", "image_yscale", "image_angle"]);
+        let hearts = watch(
+            vm,
+            "obj_heart",
+            &[
+                "x",
+                "y",
+                "bbox_left",
+                "bbox_top",
+                "bbox_right",
+                "bbox_bottom",
+                "wspeed",
+                "inv",
+            ],
+        );
+        let boxes = watch(
+            vm,
+            "obj_growtangle",
+            &[
+                "x",
+                "y",
+                "bbox_left",
+                "bbox_top",
+                "bbox_right",
+                "bbox_bottom",
+                "image_xscale",
+                "image_yscale",
+                "image_angle",
+            ],
+        );
         if let Some(h) = hearts.first() {
             eprintln!(
                 "  HEART: pos=({:.1},{:.1}) bbox=[{:.1},{:.1},{:.1},{:.1}] spd={:.1}",
-                h.f("x"), h.f("y"), h.f("bbox_left"), h.f("bbox_top"), h.f("bbox_right"), h.f("bbox_bottom"), h.f("wspeed")
+                h.f("x"),
+                h.f("y"),
+                h.f("bbox_left"),
+                h.f("bbox_top"),
+                h.f("bbox_right"),
+                h.f("bbox_bottom"),
+                h.f("wspeed")
             );
         }
         if let Some(b) = boxes.first() {
             eprintln!(
                 "  BOX: pos=({:.1},{:.1}) bbox=[{:.1},{:.1},{:.1},{:.1}] angle={:.1}",
-                b.f("x"), b.f("y"), b.f("bbox_left"), b.f("bbox_top"), b.f("bbox_right"), b.f("bbox_bottom"), b.f("image_angle")
+                b.f("x"),
+                b.f("y"),
+                b.f("bbox_left"),
+                b.f("bbox_top"),
+                b.f("bbox_right"),
+                b.f("bbox_bottom"),
+                b.f("image_angle")
             );
         }
         let bullets = watch(
             vm,
             "obj_bulletparent",
-            &["object_index", "x", "y", "bbox_left", "bbox_top", "bbox_right", "bbox_bottom", "hspeed", "vspeed", "image_angle", "active", "damage", "sprite_index"],
+            &[
+                "object_index",
+                "x",
+                "y",
+                "bbox_left",
+                "bbox_top",
+                "bbox_right",
+                "bbox_bottom",
+                "hspeed",
+                "vspeed",
+                "image_angle",
+                "active",
+                "damage",
+                "sprite_index",
+            ],
         );
         let hx = hearts.first().map(|h| h.f("x") + 8.0).unwrap_or(0.0);
         let hy = hearts.first().map(|h| h.f("y") + 8.0).unwrap_or(0.0);
@@ -423,8 +504,18 @@ impl KnightTas {
             let name = self.obj_name(b.i("object_index"));
             eprintln!(
                 "  BULLET {name} id={} pos=({:.1},{:.1}) bbox=[{:.0},{:.0},{:.0},{:.0}] v=({:.1},{:.1}) ang={:.1} act={} dmg={:.0}",
-                b.id, b.f("x"), b.f("y"), b.f("bbox_left"), b.f("bbox_top"), b.f("bbox_right"), b.f("bbox_bottom"),
-                b.f("hspeed"), b.f("vspeed"), b.f("image_angle"), b.i("active"), b.f("damage")
+                b.id,
+                b.f("x"),
+                b.f("y"),
+                b.f("bbox_left"),
+                b.f("bbox_top"),
+                b.f("bbox_right"),
+                b.f("bbox_bottom"),
+                b.f("hspeed"),
+                b.f("vspeed"),
+                b.f("image_angle"),
+                b.i("active"),
+                b.f("damage")
             );
         }
         if let Some(dir) = &self.dump_hits {
@@ -443,7 +534,11 @@ impl KnightTas {
         if room == "PLACE_MENU" {
             let menus = watch(vm, "DEVICE_MENU", &["MENU_NO", "MENUCOORD"]);
             if self.verbose && self.frame % 30 == 0 {
-                eprintln!("[f{:05}] MENU: {:?}", self.frame, menus.first().map(|m| &m.raw));
+                eprintln!(
+                    "[f{:05}] MENU: {:?}",
+                    self.frame,
+                    menus.first().map(|m| &m.raw)
+                );
             }
             // Select save slot 0 (or self.slot) by pulsing Z
             if self.frame > 20 && self.frame % 12 == 0 {
@@ -479,7 +574,10 @@ impl KnightTas {
         if let Some(p) = mc.first() {
             let (px, py) = (p.f("x"), p.f("y"));
             if self.verbose && self.ow_frames % 30 == 1 {
-                eprintln!("[f{:05}] OW {room}: mainchara=({px:.1}, {py:.1})", self.frame);
+                eprintln!(
+                    "[f{:05}] OW {room}: mainchara=({px:.1}, {py:.1})",
+                    self.frame
+                );
             }
             // Check DELTARUNE Auto-Run setting (global.flag[11]):
             // if Auto-Run is enabled (1), holding X makes Kris walk slowly!
@@ -491,7 +589,9 @@ impl KnightTas {
                     // In room_dw_backstage, exit to snow zone is UP/RIGHT — we'll tune exact waypoints after first probe!
                     k.right = true;
                 }
-                "room_dw_snow_zone" | "room_dw_snow_zone_battle" | "room_dw_snow_zone_east_door" => {
+                "room_dw_snow_zone"
+                | "room_dw_snow_zone_battle"
+                | "room_dw_snow_zone_east_door" => {
                     k.right = true;
                 }
                 _ => {
@@ -714,7 +814,10 @@ impl KnightTas {
         }
 
         let get_f = |name: &str| -> Option<f64> {
-            all_vars.iter().find(|(k, _)| k == name).map(|(_, v)| v.real())
+            all_vars
+                .iter()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v.real())
         };
         let get_arr = |name: &str| -> Vec<f64> {
             all_vars
@@ -732,11 +835,7 @@ impl KnightTas {
         let havechar = get_arr("havechar");
         let boltalive = {
             let a = get_arr("boltalive");
-            if !a.is_empty() {
-                a
-            } else {
-                get_arr("boltuse")
-            }
+            if !a.is_empty() { a } else { get_arr("boltuse") }
         };
 
         if !boltframe.is_empty() {
@@ -817,7 +916,9 @@ impl KnightTas {
         let busters = watch(
             vm,
             "obj_rudebuster_bolt",
-            &["x", "y", "hspeed", "vspeed", "speed", "targetx", "targety", "explode", "chosen"],
+            &[
+                "x", "y", "hspeed", "vspeed", "speed", "targetx", "targety", "explode", "chosen",
+            ],
         );
         let bolt = busters.first()?;
         if bolt.f("explode") >= 0.5 {
@@ -885,7 +986,15 @@ impl KnightTas {
         let hearts = watch(
             vm,
             "obj_heart",
-            &["x", "y", "bbox_left", "bbox_top", "bbox_right", "bbox_bottom", "wspeed"],
+            &[
+                "x",
+                "y",
+                "bbox_left",
+                "bbox_top",
+                "bbox_right",
+                "bbox_bottom",
+                "wspeed",
+            ],
         );
         let Some(heart) = hearts.first() else {
             return k;
@@ -908,17 +1017,41 @@ impl KnightTas {
         let boxes = watch(
             vm,
             "obj_growtangle",
-            &["x", "y", "bbox_left", "bbox_top", "bbox_right", "bbox_bottom", "image_angle"],
+            &[
+                "x",
+                "y",
+                "bbox_left",
+                "bbox_top",
+                "bbox_right",
+                "bbox_bottom",
+                "image_angle",
+            ],
         );
         let split_boxes = watch(
             vm,
             "obj_knight_split_growtangle",
-            &["x", "y", "bbox_left", "bbox_top", "bbox_right", "bbox_bottom", "image_angle"],
+            &[
+                "x",
+                "y",
+                "bbox_left",
+                "bbox_top",
+                "bbox_right",
+                "bbox_bottom",
+                "image_angle",
+            ],
         );
         let split_boxes_v = watch(
             vm,
             "obj_knight_split_growtangle_vertical",
-            &["x", "y", "bbox_left", "bbox_top", "bbox_right", "bbox_bottom", "image_angle"],
+            &[
+                "x",
+                "y",
+                "bbox_left",
+                "bbox_top",
+                "bbox_right",
+                "bbox_bottom",
+                "image_angle",
+            ],
         );
         let is_split_box = !split_boxes.is_empty() || !split_boxes_v.is_empty();
 
@@ -998,7 +1131,10 @@ impl KnightTas {
                 || name == "obj_knight_slasher"
                 || name == "obj_dknight_slasher"
                 || name == "obj_knight_swordfall"
-                || (dmg <= 0.0 && !name.contains("slash") && !name.contains("sword") && !name.contains("cone"))
+                || (dmg <= 0.0
+                    && !name.contains("slash")
+                    && !name.contains("sword")
+                    && !name.contains("cone"))
             {
                 continue;
             }
@@ -1076,7 +1212,11 @@ impl KnightTas {
             let ay = rs.f("aim_y");
             let roff = rs.f("random_offset");
             let timer = rs.f("timer");
-            let rem_rot = if timer > 1.0 { (timer - 1.0).min(14.0) } else { 0.0 };
+            let rem_rot = if timer > 1.0 {
+                (timer - 1.0).min(14.0)
+            } else {
+                0.0
+            };
             if n > 0 && n <= 12 && ax > 0.0 && ay > 0.0 {
                 let step = 180.0 / f64::from(n);
                 for a in 0..n {
@@ -1257,8 +1397,16 @@ impl KnightTas {
         } else if has_rot_slash {
             if let Some((sx, sy)) = active_slash_center {
                 // Stay well away from the slash star center so angular gaps between rays are wide!
-                let tx = if sx >= box_cx { box_l + 20.0 } else { box_r - 20.0 };
-                let ty = if sy >= box_cy { box_t + 20.0 } else { box_b - 20.0 };
+                let tx = if sx >= box_cx {
+                    box_l + 20.0
+                } else {
+                    box_r - 20.0
+                };
+                let ty = if sy >= box_cy {
+                    box_t + 20.0
+                } else {
+                    box_b - 20.0
+                };
                 (tx, ty, 0.7)
             } else {
                 let ang = f64::from(self.dodge_frames) * 0.08 + 0.7;
@@ -1565,10 +1713,7 @@ impl KnightTas {
                             }
                         }
                     }
-                    let wall_margin = (px - box_l)
-                        .min(box_r - px)
-                        .min(py - box_t)
-                        .min(box_b - py);
+                    let wall_margin = (px - box_l).min(box_r - px).min(py - box_t).min(box_b - py);
                     let wall_pen = if wall_margin < 16.0 {
                         (16.0 - wall_margin) * 10.0
                     } else {
@@ -1582,7 +1727,11 @@ impl KnightTas {
                     }
                 }
 
-                let smooth_bonus = if (dx1, dy1) == self.last_dir { 2.0 } else { 0.0 };
+                let smooth_bonus = if (dx1, dy1) == self.last_dir {
+                    2.0
+                } else {
+                    0.0
+                };
                 let score = best_cont + smooth_bonus;
                 if score > best_score {
                     best_score = score;
@@ -1602,7 +1751,15 @@ impl KnightTas {
     }
 
     #[allow(dead_code)]
-    fn bullet_clearance(&self, b: &Bullet, px: f64, py: f64, h_hw: f64, h_hh: f64, tf: f64) -> (f64, bool) {
+    fn bullet_clearance(
+        &self,
+        b: &Bullet,
+        px: f64,
+        py: f64,
+        h_hw: f64,
+        h_hh: f64,
+        tf: f64,
+    ) -> (f64, bool) {
         let vx = b.eff_vx();
         let vy = b.eff_vy();
         let name = self.obj_name(b.obj);
@@ -1906,7 +2063,10 @@ fn run_windowed(mut vm: Vm, mut tas: KnightTas, max_frames: Option<u64>) -> Resu
     #[cfg(feature = "gpu")]
     let mut gpu = match gmvm::gpu::GpuPresenter::new(&window, init_w, init_h) {
         Ok(presenter) => {
-            eprintln!("knight_tas: wgpu GPU accelerated ({})", presenter.adapter_name());
+            eprintln!(
+                "knight_tas: wgpu GPU accelerated ({})",
+                presenter.adapter_name()
+            );
             Some(presenter)
         }
         Err(err) => {

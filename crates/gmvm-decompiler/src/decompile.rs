@@ -1,18 +1,12 @@
-use gmvm_core::bytecode::{Instruction, Opcode, Type};
 use crate::assets::{AssetIndex, AssetKind};
-use crate::ast::{
-    AccessorKind, AssignOp, BinOp, Expr, Scope, Stmt, SwitchCase, UnaryOp, VarRef,
-};
-use gmvm_core::program::Program;
+use crate::ast::{AccessorKind, AssignOp, BinOp, Expr, Scope, Stmt, SwitchCase, UnaryOp, VarRef};
 use gmvm_core::Result;
+use gmvm_core::bytecode::{Instruction, Opcode, Type};
+use gmvm_core::program::Program;
 use std::collections::BTreeSet;
 
 /// Entry point: decompile a single `CODE` entry into a list of GML statements.
-pub fn decompile_code(
-    program: &Program,
-    assets: &AssetIndex,
-    code_id: usize,
-) -> Result<Vec<Stmt>> {
+pub fn decompile_code(program: &Program, assets: &AssetIndex, code_id: usize) -> Result<Vec<Stmt>> {
     let mut ctx = DecompilerCtx::new(program, assets, code_id);
     ctx.decompile_root()
 }
@@ -102,10 +96,7 @@ impl<'a> DecompilerCtx<'a> {
     }
 
     fn pop(&mut self) -> Expr {
-        self.stack
-            .pop()
-            .map(|s| s.expr)
-            .unwrap_or(Expr::Undefined)
+        self.stack.pop().map(|s| s.expr).unwrap_or(Expr::Undefined)
     }
 
     fn stack_boundary(&self, end: usize, target_bytes: usize) -> usize {
@@ -250,7 +241,7 @@ impl<'a> DecompilerCtx<'a> {
                     self.loops.push(LoopContext {
                         break_target: after_loop,
                         continue_target: Some(pc),
-                        });
+                    });
                     let body = self.decompile_range(cond_branch + 1, back_pc)?;
                     self.loops.pop();
                     self.stack.truncate(saved_depth);
@@ -266,7 +257,7 @@ impl<'a> DecompilerCtx<'a> {
                     self.loops.push(LoopContext {
                         break_target: after_loop,
                         continue_target: Some(pc),
-                        });
+                    });
                     let body = self.decompile_range(pc, back_pc)?;
                     self.loops.pop();
                     self.stack.truncate(saved_depth);
@@ -380,7 +371,7 @@ impl<'a> DecompilerCtx<'a> {
                         self.loops.push(LoopContext {
                             break_target: after_with,
                             continue_target: Some(body_end),
-                                });
+                        });
                         let body = self.decompile_range(pc + 1, body_end)?;
                         self.loops.pop();
                         self.stack.truncate(saved);
@@ -812,7 +803,11 @@ impl<'a> DecompilerCtx<'a> {
         )))
     }
 
-    fn try_decompile_short_circuit(&mut self, pc: usize, hi: usize) -> Result<Option<(Expr, usize)>> {
+    fn try_decompile_short_circuit(
+        &mut self,
+        pc: usize,
+        hi: usize,
+    ) -> Result<Option<(Expr, usize)>> {
         let ins = self.insns[pc];
         let target = match self.local_target(&ins) {
             Some(t) if t > pc + 1 && t < hi => t,
@@ -850,7 +845,9 @@ impl<'a> DecompilerCtx<'a> {
         // Split [pc+1 .. target-1) at any intermediate branches that also target `target` with the same opcode!
         let mut splits = Vec::new();
         for k in (pc + 1)..(target - 1) {
-            if self.insns[k].opcode == ins.opcode && self.local_target(&self.insns[k]) == Some(target) {
+            if self.insns[k].opcode == ins.opcode
+                && self.local_target(&self.insns[k]) == Some(target)
+            {
                 splits.push(k);
             }
         }
@@ -1295,13 +1292,25 @@ impl<'a> DecompilerCtx<'a> {
     fn step_store(&mut self, ins: Instruction, stmts: &mut Vec<Stmt>) {
         // `pop.e.v` (first == Type::Short) is stack-slot swap matching vm.rs
         if ins.first == Type::Short {
-            let top = self.stack.pop().unwrap_or(StackItem { expr: Expr::Undefined, ty: Type::Variable });
-            let next = self.stack.pop().unwrap_or(StackItem { expr: Expr::Undefined, ty: Type::Variable });
-            let index = self.stack.pop().unwrap_or(StackItem { expr: Expr::Undefined, ty: Type::Variable });
+            let top = self.stack.pop().unwrap_or(StackItem {
+                expr: Expr::Undefined,
+                ty: Type::Variable,
+            });
+            let next = self.stack.pop().unwrap_or(StackItem {
+                expr: Expr::Undefined,
+                ty: Type::Variable,
+            });
+            let index = self.stack.pop().unwrap_or(StackItem {
+                expr: Expr::Undefined,
+                ty: Type::Variable,
+            });
             let receiver = if ins.immediate == 5 {
                 None
             } else {
-                Some(self.stack.pop().unwrap_or(StackItem { expr: Expr::Undefined, ty: Type::Variable }))
+                Some(self.stack.pop().unwrap_or(StackItem {
+                    expr: Expr::Undefined,
+                    ty: Type::Variable,
+                }))
             };
             self.stack.push(top);
             if let Some(r) = receiver {
@@ -1432,7 +1441,11 @@ impl<'a> DecompilerCtx<'a> {
             }
             -10 => {
                 // chknullish
-                let top = self.stack.last().map(|s| s.expr.clone()).unwrap_or(Expr::Undefined);
+                let top = self
+                    .stack
+                    .last()
+                    .map(|s| s.expr.clone())
+                    .unwrap_or(Expr::Undefined);
                 self.push(
                     Expr::Binary {
                         op: BinOp::Eq,
@@ -1474,7 +1487,10 @@ impl<'a> DecompilerCtx<'a> {
                 let ctor = match iter.next().unwrap_or(Expr::Undefined) {
                     Expr::Var(VarRef::Simple { scope, name }) => Expr::Var(VarRef::Simple {
                         scope,
-                        name: name.strip_prefix("gml_Script_").unwrap_or(&name).to_string(),
+                        name: name
+                            .strip_prefix("gml_Script_")
+                            .unwrap_or(&name)
+                            .to_string(),
                     }),
                     other => other,
                 };
@@ -1627,8 +1643,12 @@ impl<'a> DecompilerCtx<'a> {
         if !child_code.name.starts_with("gml_Script_") {
             return Ok(None);
         }
-        let mut child_ctx =
-            DecompilerCtx::new_child(self.program, self.assets, child_id, self.recursion_depth + 1);
+        let mut child_ctx = DecompilerCtx::new_child(
+            self.program,
+            self.assets,
+            child_id,
+            self.recursion_depth + 1,
+        );
         let body = child_ctx.decompile_root()?;
         let is_anon = child_code.name.contains("anon_") || child_code.name.contains("@");
         let fn_name = if is_anon {
@@ -1664,8 +1684,12 @@ impl<'a> DecompilerCtx<'a> {
             Some(id) if id != self.code_id => id,
             _ => return Ok(None),
         };
-        let mut child_ctx =
-            DecompilerCtx::new_child(self.program, self.assets, child_id, self.recursion_depth + 1);
+        let mut child_ctx = DecompilerCtx::new_child(
+            self.program,
+            self.assets,
+            child_id,
+            self.recursion_depth + 1,
+        );
         let body = child_ctx.decompile_root()?;
         let mut fields = Vec::new();
         for stmt in &body {
@@ -1766,9 +1790,11 @@ fn stmt_uses_raw_arguments(s: &Stmt) -> bool {
                 || body_uses_raw_arguments(finally_body)
         }
         // Do NOT descend into nested FunctionDecl — those have their own argument scope
-        Stmt::FunctionDecl { .. } | Stmt::Exit | Stmt::Break | Stmt::Continue | Stmt::Comment(_) => {
-            false
-        }
+        Stmt::FunctionDecl { .. }
+        | Stmt::Exit
+        | Stmt::Break
+        | Stmt::Continue
+        | Stmt::Comment(_) => false,
     }
 }
 
@@ -1777,9 +1803,9 @@ fn varref_uses_raw_arguments(v: &VarRef) -> bool {
         VarRef::Simple { name, .. } => {
             name == "argument"
                 || name == "argument_count"
-                || name
-                    .strip_prefix("argument")
-                    .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit()))
+                || name.strip_prefix("argument").is_some_and(|rest| {
+                    !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit())
+                })
         }
         VarRef::Field { target, .. } => expr_uses_raw_arguments(target),
         VarRef::Index {
@@ -2004,17 +2030,20 @@ fn simplify_stmt(stmt: Stmt) -> Stmt {
 
 fn assigned_simple_var(stmt: &Stmt) -> Option<&str> {
     match stmt {
-        Stmt::VarDecl { name, init: Some(_) } => Some(name.as_str()),
+        Stmt::VarDecl {
+            name,
+            init: Some(_),
+        } => Some(name.as_str()),
         Stmt::Assign {
             target: VarRef::Simple { name, .. },
             ..
         } => Some(name.as_str()),
-        Stmt::Expr(
-            Expr::PostInc(v) | Expr::PostDec(v) | Expr::PreInc(v) | Expr::PreDec(v),
-        ) => match v.as_ref() {
-            VarRef::Simple { name, .. } => Some(name.as_str()),
-            _ => None,
-        },
+        Stmt::Expr(Expr::PostInc(v) | Expr::PostDec(v) | Expr::PreInc(v) | Expr::PreDec(v)) => {
+            match v.as_ref() {
+                VarRef::Simple { name, .. } => Some(name.as_str()),
+                _ => None,
+            }
+        }
         _ => None,
     }
 }
@@ -2026,13 +2055,18 @@ fn recover_for_loops(stmts: Vec<Stmt>) -> Vec<Stmt> {
             let step_var = body.last().and_then(|last| {
                 let is_step = matches!(
                     last,
-                    Stmt::Expr(Expr::PostInc(_) | Expr::PostDec(_) | Expr::PreInc(_) | Expr::PreDec(_))
-                        | Stmt::Assign {
-                            op: AssignOp::Add | AssignOp::Sub,
-                            ..
-                        }
+                    Stmt::Expr(
+                        Expr::PostInc(_) | Expr::PostDec(_) | Expr::PreInc(_) | Expr::PreDec(_)
+                    ) | Stmt::Assign {
+                        op: AssignOp::Add | AssignOp::Sub,
+                        ..
+                    }
                 );
-                if is_step { assigned_simple_var(last) } else { None }
+                if is_step {
+                    assigned_simple_var(last)
+                } else {
+                    None
+                }
             });
             let init_var = out.last().and_then(|prev| {
                 let is_init = matches!(
@@ -2042,7 +2076,11 @@ fn recover_for_loops(stmts: Vec<Stmt>) -> Vec<Stmt> {
                         ..
                     } | Stmt::VarDecl { init: Some(_), .. }
                 );
-                if is_init { assigned_simple_var(prev) } else { None }
+                if is_init {
+                    assigned_simple_var(prev)
+                } else {
+                    None
+                }
             });
             if step_var.is_some() && step_var == init_var {
                 let init = out.pop().unwrap();
@@ -2063,13 +2101,16 @@ fn recover_for_loops(stmts: Vec<Stmt>) -> Vec<Stmt> {
     out
 }
 
-fn try_inline_var_decl(stmt: &mut Stmt, locals: &BTreeSet<String>, declared: &mut BTreeSet<String>) -> bool {
+fn try_inline_var_decl(
+    stmt: &mut Stmt,
+    locals: &BTreeSet<String>,
+    declared: &mut BTreeSet<String>,
+) -> bool {
     if let Stmt::Assign {
-        target:
-            VarRef::Simple {
-                scope: Scope::Local,
-                name,
-            },
+        target: VarRef::Simple {
+            scope: Scope::Local,
+            name,
+        },
         op: AssignOp::Assign,
         value,
     } = stmt
@@ -2089,12 +2130,17 @@ fn try_inline_var_decl(stmt: &mut Stmt, locals: &BTreeSet<String>, declared: &mu
 
 fn collect_local_names_in_varref(v: &VarRef, out: &mut BTreeSet<String>) {
     match v {
-        VarRef::Simple { scope: Scope::Local, name } => {
+        VarRef::Simple {
+            scope: Scope::Local,
+            name,
+        } => {
             out.insert(name.clone());
         }
         VarRef::Simple { .. } => {}
         VarRef::Field { target, .. } => collect_local_names_in_expr(target, out),
-        VarRef::Index { target, indices, .. } => {
+        VarRef::Index {
+            target, indices, ..
+        } => {
             collect_local_names_in_expr(target, out);
             for idx in indices {
                 collect_local_names_in_expr(idx, out);
@@ -2111,7 +2157,11 @@ fn collect_local_names_in_expr(e: &Expr, out: &mut BTreeSet<String>) {
             collect_local_names_in_expr(left, out);
             collect_local_names_in_expr(right, out);
         }
-        Expr::Ternary { cond, then_expr, else_expr } => {
+        Expr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+        } => {
             collect_local_names_in_expr(cond, out);
             collect_local_names_in_expr(then_expr, out);
             collect_local_names_in_expr(else_expr, out);
@@ -2159,48 +2209,94 @@ fn collect_local_names_in_stmt(s: &Stmt, out: &mut BTreeSet<String>) {
         Stmt::StaticDecl { init, .. } => collect_local_names_in_expr(init, out),
         Stmt::Expr(e) | Stmt::Throw(e) | Stmt::Delete(e) => collect_local_names_in_expr(e, out),
         Stmt::Return(Some(e)) => collect_local_names_in_expr(e, out),
-        Stmt::If { cond, then_body, else_body } => {
+        Stmt::If {
+            cond,
+            then_body,
+            else_body,
+        } => {
             collect_local_names_in_expr(cond, out);
-            for st in then_body { collect_local_names_in_stmt(st, out); }
-            for st in else_body { collect_local_names_in_stmt(st, out); }
+            for st in then_body {
+                collect_local_names_in_stmt(st, out);
+            }
+            for st in else_body {
+                collect_local_names_in_stmt(st, out);
+            }
         }
         Stmt::While { cond, body } | Stmt::DoUntil { body, cond } => {
             collect_local_names_in_expr(cond, out);
-            for st in body { collect_local_names_in_stmt(st, out); }
+            for st in body {
+                collect_local_names_in_stmt(st, out);
+            }
         }
         Stmt::Repeat { count, body } => {
             collect_local_names_in_expr(count, out);
-            for st in body { collect_local_names_in_stmt(st, out); }
+            for st in body {
+                collect_local_names_in_stmt(st, out);
+            }
         }
-        Stmt::For { init, cond, step, body } => {
-            if let Some(i) = init { collect_local_names_in_stmt(i, out); }
-            if let Some(c) = cond { collect_local_names_in_expr(c, out); }
-            if let Some(st) = step { collect_local_names_in_stmt(st, out); }
-            for st in body { collect_local_names_in_stmt(st, out); }
+        Stmt::For {
+            init,
+            cond,
+            step,
+            body,
+        } => {
+            if let Some(i) = init {
+                collect_local_names_in_stmt(i, out);
+            }
+            if let Some(c) = cond {
+                collect_local_names_in_expr(c, out);
+            }
+            if let Some(st) = step {
+                collect_local_names_in_stmt(st, out);
+            }
+            for st in body {
+                collect_local_names_in_stmt(st, out);
+            }
         }
         Stmt::Switch { expr, cases } => {
             collect_local_names_in_expr(expr, out);
             for c in cases {
                 for l in &c.labels {
-                    if let Some(e) = l { collect_local_names_in_expr(e, out); }
+                    if let Some(e) = l {
+                        collect_local_names_in_expr(e, out);
+                    }
                 }
-                for st in &c.body { collect_local_names_in_stmt(st, out); }
+                for st in &c.body {
+                    collect_local_names_in_stmt(st, out);
+                }
             }
         }
         Stmt::With { target, body } => {
             collect_local_names_in_expr(target, out);
-            for st in body { collect_local_names_in_stmt(st, out); }
+            for st in body {
+                collect_local_names_in_stmt(st, out);
+            }
         }
-        Stmt::TryCatch { try_body, catch_body, finally_body, .. } => {
-            for st in try_body { collect_local_names_in_stmt(st, out); }
-            for st in catch_body { collect_local_names_in_stmt(st, out); }
-            for st in finally_body { collect_local_names_in_stmt(st, out); }
+        Stmt::TryCatch {
+            try_body,
+            catch_body,
+            finally_body,
+            ..
+        } => {
+            for st in try_body {
+                collect_local_names_in_stmt(st, out);
+            }
+            for st in catch_body {
+                collect_local_names_in_stmt(st, out);
+            }
+            for st in finally_body {
+                collect_local_names_in_stmt(st, out);
+            }
         }
         _ => {}
     }
 }
 
-fn inline_var_decls_in_block(stmts: &mut [Stmt], locals: &BTreeSet<String>, declared: &mut BTreeSet<String>) {
+fn inline_var_decls_in_block(
+    stmts: &mut [Stmt],
+    locals: &BTreeSet<String>,
+    declared: &mut BTreeSet<String>,
+) {
     let n = stmts.len();
     for i in 0..n {
         if try_inline_var_decl(&mut stmts[i], locals, declared) {
@@ -2225,11 +2321,19 @@ fn inline_var_decls_in_block(stmts: &mut [Stmt], locals: &BTreeSet<String>, decl
                 }
                 inline_var_decls_in_block(body, &allowed_nested, declared);
             }
-            Stmt::If { then_body, else_body, .. } => {
+            Stmt::If {
+                then_body,
+                else_body,
+                ..
+            } => {
                 let mut used_in_else = BTreeSet::new();
-                for s in else_body.iter() { collect_local_names_in_stmt(s, &mut used_in_else); }
+                for s in else_body.iter() {
+                    collect_local_names_in_stmt(s, &mut used_in_else);
+                }
                 let mut used_in_then = BTreeSet::new();
-                for s in then_body.iter() { collect_local_names_in_stmt(s, &mut used_in_then); }
+                for s in then_body.iter() {
+                    collect_local_names_in_stmt(s, &mut used_in_then);
+                }
                 let allowed_then: BTreeSet<String> = allowed_nested
                     .iter()
                     .filter(|n| !used_in_else.contains(*n))
@@ -2261,13 +2365,20 @@ fn inline_var_decls_in_block(stmts: &mut [Stmt], locals: &BTreeSet<String>, decl
                 let mut case_uses: Vec<BTreeSet<String>> = Vec::with_capacity(cases.len());
                 for c in cases.iter() {
                     let mut u = BTreeSet::new();
-                    for s in &c.body { collect_local_names_in_stmt(s, &mut u); }
+                    for s in &c.body {
+                        collect_local_names_in_stmt(s, &mut u);
+                    }
                     case_uses.push(u);
                 }
                 for (ci, c) in cases.iter_mut().enumerate() {
                     let allowed_case: BTreeSet<String> = allowed_nested
                         .iter()
-                        .filter(|n| !case_uses.iter().enumerate().any(|(oj, u)| oj != ci && u.contains(*n)))
+                        .filter(|n| {
+                            !case_uses
+                                .iter()
+                                .enumerate()
+                                .any(|(oj, u)| oj != ci && u.contains(*n))
+                        })
                         .cloned()
                         .collect();
                     inline_var_decls_in_block(&mut c.body, &allowed_case, declared);

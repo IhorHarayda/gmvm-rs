@@ -316,11 +316,12 @@ fn run() -> Result<()> {
     }
 
     // Direct launch shortcut: `gmvm /path/to/data.win` or `gmvm /path/to/DELTARUNE/`
-    let (command, preloaded_first_arg) = if !is_known_command(&raw_first) && looks_like_game_path(&raw_first) {
-        ("play".to_string(), Some(raw_first))
-    } else {
-        (raw_first, None)
-    };
+    let (command, preloaded_first_arg) =
+        if !is_known_command(&raw_first) && looks_like_game_path(&raw_first) {
+            ("play".to_string(), Some(raw_first))
+        } else {
+            (raw_first, None)
+        };
 
     match command.as_str() {
         "saves" => return run_saves_command(args),
@@ -381,9 +382,9 @@ fn run() -> Result<()> {
                 options.scale = Some(s as u32);
             }
             "--volume" if command == "play" => {
-                let raw = args
-                    .next()
-                    .ok_or_else(|| Error::new("--volume requires a number (0.0..1.0 or 0..100%)"))?;
+                let raw = args.next().ok_or_else(|| {
+                    Error::new("--volume requires a number (0.0..1.0 or 0..100%)")
+                })?;
                 options.volume = Some(parse_volume(&raw)?);
             }
             "--mute" if command == "play" => {
@@ -476,7 +477,11 @@ fn run() -> Result<()> {
                 break;
             }
             _ if command == "call" => values.push(parse_value(arg)),
-            _ => return Err(Error::new(format!("unknown option {arg}\nRun 'gmvm {command} --help' for options."))),
+            _ => {
+                return Err(Error::new(format!(
+                    "unknown option {arg}\nRun 'gmvm {command} --help' for options."
+                )));
+            }
         }
     }
 
@@ -826,7 +831,9 @@ fn version(fields: [u32; 4]) -> String {
 
 #[cfg(not(feature = "window"))]
 fn play(_: Vm, _: PlayOptions) -> Result<()> {
-    Err(Error::new("build with --features window (default) to use play"))
+    Err(Error::new(
+        "build with --features window (default) to use play",
+    ))
 }
 
 #[cfg(feature = "window")]
@@ -889,12 +896,17 @@ impl PlayerSession {
     }
 
     fn set_toast(&mut self, msg: impl Into<String>) {
-        self.toast = Some((msg.into(), std::time::Instant::now() + std::time::Duration::from_millis(2400)));
+        self.toast = Some((
+            msg.into(),
+            std::time::Instant::now() + std::time::Duration::from_millis(2400),
+        ));
     }
 
     fn maybe_reload_hotkeys(&mut self) {
         let now = std::time::Instant::now();
-        if now.saturating_duration_since(self.last_hotkey_check) < std::time::Duration::from_millis(500) {
+        if now.saturating_duration_since(self.last_hotkey_check)
+            < std::time::Duration::from_millis(500)
+        {
             return;
         }
         self.last_hotkey_check = now;
@@ -1229,13 +1241,14 @@ fn play(mut vm: Vm, opts: PlayOptions) -> Result<()> {
 
     #[cfg(feature = "gpu")]
     let mut gpu = {
-        let is_termux = cfg!(target_os = "android")
-            || std::env::var_os("TERMUX_VERSION").is_some();
+        let is_termux = cfg!(target_os = "android") || std::env::var_os("TERMUX_VERSION").is_some();
         let force_wgpu = std::env::var("GMVM_FORCE_WGPU")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false);
         if is_termux && !force_wgpu {
-            eprintln!("gmvm: Termux/Android X11 detected, using SDL2 hardware renderer (set GMVM_FORCE_WGPU=1 to override)");
+            eprintln!(
+                "gmvm: Termux/Android X11 detected, using SDL2 hardware renderer (set GMVM_FORCE_WGPU=1 to override)"
+            );
             None
         } else {
             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1250,7 +1263,9 @@ fn play(mut vm: Vm, opts: PlayOptions) -> Result<()> {
                     None
                 }
                 Err(_) => {
-                    eprintln!("gmvm: wgpu surface unsupported on this display backend, falling back to SDL2 renderer");
+                    eprintln!(
+                        "gmvm: wgpu surface unsupported on this display backend, falling back to SDL2 renderer"
+                    );
                     None
                 }
             }
@@ -1371,8 +1386,7 @@ fn play(mut vm: Vm, opts: PlayOptions) -> Result<()> {
                                     if !session.no_overlay
                                         && session.hotkeys.toggle_menu_vk() == Some(vk)
                                     {
-                                        in_game_overlay
-                                            .toggle(vm.window_caption(), vm.room_name());
+                                        in_game_overlay.toggle(vm.window_caption(), vm.room_name());
                                         vm.clear_input();
                                         vm.stop_gamepad_vibration();
                                         continue;
@@ -1437,7 +1451,8 @@ fn play(mut vm: Vm, opts: PlayOptions) -> Result<()> {
                                 }
                             }
                         }
-                        Event::TextInput { text, .. } => {
+                        Event::TextInput { text, .. } =>
+                        {
                             #[cfg(feature = "ui")]
                             if overlay_open && !text.is_empty() {
                                 in_game_overlay.push_text(text);
@@ -1468,7 +1483,8 @@ fn play(mut vm: Vm, opts: PlayOptions) -> Result<()> {
                             #[cfg(feature = "ui")]
                             if overlay_open {
                                 if let Some(btn) = sdl_mouse_to_egui(mouse_btn) {
-                                    in_game_overlay.push_mouse_button(btn, true, x as f32, y as f32);
+                                    in_game_overlay
+                                        .push_mouse_button(btn, true, x as f32, y as f32);
                                 }
                                 continue;
                             }
@@ -1512,7 +1528,8 @@ fn play(mut vm: Vm, opts: PlayOptions) -> Result<()> {
 
                 let vm_step = Duration::from_secs_f64(1.0 / vm.frame_rate().max(1.0));
                 let now_for_vm = Instant::now();
-                let should_tick_vm = !overlay_active || session.fast_forward || now_for_vm >= next_vm_tick;
+                let should_tick_vm =
+                    !overlay_active || session.fast_forward || now_for_vm >= next_vm_tick;
 
                 if !session.paused && should_tick_vm {
                     let steps = if session.fast_forward { 4 } else { 1 };
@@ -1805,7 +1822,10 @@ impl sdl2::audio::AudioCallback for DeviceMixer {
 
     fn callback(&mut self, samples: &mut [f32]) {
         self.source.render(self.rate, samples);
-        let gain = f32::from_bits(self.master_volume.load(std::sync::atomic::Ordering::Relaxed));
+        let gain = f32::from_bits(
+            self.master_volume
+                .load(std::sync::atomic::Ordering::Relaxed),
+        );
         if (gain - 1.0).abs() > f32::EPSILON {
             for s in samples.iter_mut() {
                 *s = (*s * gain).clamp(-1.0, 1.0);
@@ -1840,7 +1860,11 @@ fn open_audio(
 }
 
 #[cfg(feature = "window")]
-fn scaled_window_size(vm: &Vm, desktop: Option<(u32, u32)>, explicit_scale: Option<u32>) -> (u32, u32) {
+fn scaled_window_size(
+    vm: &Vm,
+    desktop: Option<(u32, u32)>,
+    explicit_scale: Option<u32>,
+) -> (u32, u32) {
     let (width, height) = vm.window_size();
     if let Some(scale) = explicit_scale {
         return (width.saturating_mul(scale), height.saturating_mul(scale));
@@ -2309,8 +2333,8 @@ fn run_serve_command(mut args: impl Iterator<Item = String>) -> Result<()> {
 
 fn run_saves_command(mut args: impl Iterator<Item = String>) -> Result<()> {
     use gmvm::saves::{
-        default_save_base_dir, list_game_folders, pc_dir_to_web_json, web_json_to_pc,
-        OverwritePolicy,
+        OverwritePolicy, default_save_base_dir, list_game_folders, pc_dir_to_web_json,
+        web_json_to_pc,
     };
 
     #[derive(PartialEq, Eq)]
@@ -2425,12 +2449,8 @@ fn run_saves_command(mut args: impl Iterator<Item = String>) -> Result<()> {
             }
         }
         Mode::ToWeb => {
-            let report = pc_dir_to_web_json(
-                input.as_deref(),
-                output.as_deref(),
-                game.as_deref(),
-                policy,
-            )?;
+            let report =
+                pc_dir_to_web_json(input.as_deref(), output.as_deref(), game.as_deref(), policy)?;
             println!(
                 "Converted PC -> Web JSON: {} file(s) packed, {} skipped | game: {}",
                 report.written,
@@ -2469,7 +2489,11 @@ fn sdl_mods_to_egui(m: sdl2::keyboard::Mod) -> gmvm_ui::egui::Modifiers {
         ctrl,
         shift: m.intersects(Mod::LSHIFTMOD | Mod::RSHIFTMOD),
         mac_cmd,
-        command: if cfg!(target_os = "macos") { mac_cmd } else { ctrl },
+        command: if cfg!(target_os = "macos") {
+            mac_cmd
+        } else {
+            ctrl
+        },
     }
 }
 
@@ -2493,20 +2517,54 @@ fn sdl_key_to_egui(kc: sdl2::keyboard::Keycode) -> Option<gmvm_ui::egui::Key> {
         K::End => Key::End,
         K::PageUp => Key::PageUp,
         K::PageDown => Key::PageDown,
-        K::A => Key::A, K::B => Key::B, K::C => Key::C, K::D => Key::D,
-        K::E => Key::E, K::F => Key::F, K::G => Key::G, K::H => Key::H,
-        K::I => Key::I, K::J => Key::J, K::K => Key::K, K::L => Key::L,
-        K::M => Key::M, K::N => Key::N, K::O => Key::O, K::P => Key::P,
-        K::Q => Key::Q, K::R => Key::R, K::S => Key::S, K::T => Key::T,
-        K::U => Key::U, K::V => Key::V, K::W => Key::W, K::X => Key::X,
-        K::Y => Key::Y, K::Z => Key::Z,
-        K::Num0 => Key::Num0, K::Num1 => Key::Num1, K::Num2 => Key::Num2,
-        K::Num3 => Key::Num3, K::Num4 => Key::Num4, K::Num5 => Key::Num5,
-        K::Num6 => Key::Num6, K::Num7 => Key::Num7, K::Num8 => Key::Num8,
+        K::A => Key::A,
+        K::B => Key::B,
+        K::C => Key::C,
+        K::D => Key::D,
+        K::E => Key::E,
+        K::F => Key::F,
+        K::G => Key::G,
+        K::H => Key::H,
+        K::I => Key::I,
+        K::J => Key::J,
+        K::K => Key::K,
+        K::L => Key::L,
+        K::M => Key::M,
+        K::N => Key::N,
+        K::O => Key::O,
+        K::P => Key::P,
+        K::Q => Key::Q,
+        K::R => Key::R,
+        K::S => Key::S,
+        K::T => Key::T,
+        K::U => Key::U,
+        K::V => Key::V,
+        K::W => Key::W,
+        K::X => Key::X,
+        K::Y => Key::Y,
+        K::Z => Key::Z,
+        K::Num0 => Key::Num0,
+        K::Num1 => Key::Num1,
+        K::Num2 => Key::Num2,
+        K::Num3 => Key::Num3,
+        K::Num4 => Key::Num4,
+        K::Num5 => Key::Num5,
+        K::Num6 => Key::Num6,
+        K::Num7 => Key::Num7,
+        K::Num8 => Key::Num8,
         K::Num9 => Key::Num9,
-        K::F1 => Key::F1, K::F2 => Key::F2, K::F3 => Key::F3, K::F4 => Key::F4,
-        K::F5 => Key::F5, K::F6 => Key::F6, K::F7 => Key::F7, K::F8 => Key::F8,
-        K::F9 => Key::F9, K::F10 => Key::F10, K::F11 => Key::F11, K::F12 => Key::F12,
+        K::F1 => Key::F1,
+        K::F2 => Key::F2,
+        K::F3 => Key::F3,
+        K::F4 => Key::F4,
+        K::F5 => Key::F5,
+        K::F6 => Key::F6,
+        K::F7 => Key::F7,
+        K::F8 => Key::F8,
+        K::F9 => Key::F9,
+        K::F10 => Key::F10,
+        K::F11 => Key::F11,
+        K::F12 => Key::F12,
         _ => return None,
     })
 }

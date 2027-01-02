@@ -346,7 +346,9 @@ impl InGameOverlay {
     }
 
     pub fn push_mouse_move(&mut self, x: f32, y: f32) {
-        self.raw_input.events.push(Event::PointerMoved(Pos2::new(x, y)));
+        self.raw_input
+            .events
+            .push(Event::PointerMoved(Pos2::new(x, y)));
     }
 
     pub fn push_mouse_button(&mut self, button: PointerButton, pressed: bool, x: f32, y: f32) {
@@ -641,7 +643,11 @@ impl InGameOverlay {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: if self.target_is_srgb { wgpu::TextureFormat::Rgba8UnormSrgb } else { wgpu::TextureFormat::Rgba8Unorm },
+            format: if self.target_is_srgb {
+                wgpu::TextureFormat::Rgba8UnormSrgb
+            } else {
+                wgpu::TextureFormat::Rgba8Unorm
+            },
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -682,6 +688,12 @@ impl InGameOverlay {
             ],
         });
 
-        self.textures.insert(id, GpuTexture { texture, bind_group });
+        self.textures.insert(
+            id,
+            GpuTexture {
+                texture,
+                bind_group,
+            },
+        );
     }
 }

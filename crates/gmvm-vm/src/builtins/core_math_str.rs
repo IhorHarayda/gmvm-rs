@@ -14,7 +14,8 @@ impl Vm {
         let get = |index: usize| args.get(index).cloned().unwrap_or_default();
         let num = |index: usize| args.get(index).map(Value::real).unwrap_or_default();
         let integer = |index: usize| args.get(index).map(Value::id).unwrap_or_default();
-        let selector_arg = |index: usize| args.get(index).and_then(Value::selector_id).unwrap_or(-4);
+        let selector_arg =
+            |index: usize| args.get(index).and_then(Value::selector_id).unwrap_or(-4);
         let yes = |index: usize| args.get(index).is_some_and(Value::truth);
         let text = |index: usize| get(index).to_string();
         let id = match context.this {
@@ -595,12 +596,8 @@ impl Vm {
                 .position(|value| value.equal(&get(1), self.epsilon))
                 .map(|x| x as i32)
                 .unwrap_or(-1)),
-            "ds_list_set"
-            | "ds_list_set_pre"
-            | "ds_list_set_post"
-            | "ds_list_replace"
-            | "ds_list_delete"
-            | "ds_list_insert" => {
+            "ds_list_set" | "ds_list_set_pre" | "ds_list_set_post" | "ds_list_replace"
+            | "ds_list_delete" | "ds_list_insert" => {
                 let list = self.data.list(integer(0))?;
                 let raw_idx = get(1).integer();
                 let Ok(index) = usize::try_from(raw_idx) else {

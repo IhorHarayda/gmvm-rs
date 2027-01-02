@@ -13,9 +13,7 @@ use crate::i18n::{Strings, tr};
 use crate::motion::{TabTransition, ToastSnackbar, exp_approach};
 use crate::overscroll::stretch_scroll_area;
 use crate::settings_panel::{HotkeysPanelState, ui_about_panel, ui_help_panel, ui_settings_panel};
-use crate::state::{
-    GameSourceKind, RecentGame, UiSettings, detect_game_source, launch_game,
-};
+use crate::state::{GameSourceKind, RecentGame, UiSettings, detect_game_source, launch_game};
 use crate::theme::{
     M3Colors, ThemePreset, apply_m3_theme, draw_m3_snackbar, m3_badge, m3_card, m3_card_high,
     m3_filled_button, m3_outlined_button, m3_section_title, m3_tonal_button,
@@ -159,7 +157,12 @@ impl LauncherApp {
         if let Some(title) = running_title {
             m3_card(ui, |ui| {
                 ui.horizontal(|ui| {
-                    m3_badge(ui, "RUNNING", M3Colors::accent_crimson(), M3Colors::on_primary_container());
+                    m3_badge(
+                        ui,
+                        "RUNNING",
+                        M3Colors::accent_crimson(),
+                        M3Colors::on_primary_container(),
+                    );
                     ui.label(RichText::new(title).strong().size(14.0));
                 });
             });
@@ -169,36 +172,39 @@ impl LauncherApp {
         // Hero Smart Open card
         m3_card_high(ui, |ui| {
             ui.add_enabled_ui(!is_running, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if m3_filled_button(ui, RichText::new(format!("  {}  ", s.open_game_btn)).size(14.5))
+                ui.horizontal_wrapped(|ui| {
+                    if m3_filled_button(
+                        ui,
+                        RichText::new(format!("  {}  ", s.open_game_btn)).size(14.5),
+                    )
                     .clicked()
-                {
-                    self.pick_smart_file();
-                }
-                if m3_tonal_button(ui, s.open_folder_btn).clicked() {
-                    self.pick_smart_folder();
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add(
-                        TextEdit::singleline(&mut self.search_query)
-                            .hint_text(s.filter_placeholder)
-                            .desired_width(210.0)
-                            .margin(Margin::symmetric(12, 8))
-                            .vertical_align(Align::Center),
-                    );
+                    {
+                        self.pick_smart_file();
+                    }
+                    if m3_tonal_button(ui, s.open_folder_btn).clicked() {
+                        self.pick_smart_folder();
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.add(
+                            TextEdit::singleline(&mut self.search_query)
+                                .hint_text(s.filter_placeholder)
+                                .desired_width(210.0)
+                                .margin(Margin::symmetric(12, 8))
+                                .vertical_align(Align::Center),
+                        );
+                    });
                 });
-            });
-            ui.add_space(6.0);
-            ui.label(
-                RichText::new(s.smart_open_hint)
-                    .size(12.5)
-                    .color(M3Colors::on_surface_variant()),
-            );
-            ui.label(
-                RichText::new(s.drop_hint)
-                    .size(12.0)
-                    .color(M3Colors::outline()),
-            );
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(s.smart_open_hint)
+                        .size(12.5)
+                        .color(M3Colors::on_surface_variant()),
+                );
+                ui.label(
+                    RichText::new(s.drop_hint)
+                        .size(12.0)
+                        .color(M3Colors::outline()),
+                );
             });
         });
 
@@ -254,10 +260,9 @@ impl LauncherApp {
                                         M3Colors::primary_container(),
                                         M3Colors::on_primary_container(),
                                     ),
-                                    GameSourceKind::Zip => (
-                                        M3Colors::tertiary_container(),
-                                        M3Colors::tertiary(),
-                                    ),
+                                    GameSourceKind::Zip => {
+                                        (M3Colors::tertiary_container(), M3Colors::tertiary())
+                                    }
                                     _ => (
                                         M3Colors::secondary_container(),
                                         M3Colors::on_secondary_container(),
@@ -275,7 +280,13 @@ impl LauncherApp {
                             if m3_outlined_button(ui, s.remove_btn).clicked() {
                                 to_remove = Some(game.path.clone());
                             }
-                            if ui.add_enabled_ui(!is_running, |ui| m3_filled_button(ui, format!("▶ {}", s.launch_btn))).inner.clicked() {
+                            if ui
+                                .add_enabled_ui(!is_running, |ui| {
+                                    m3_filled_button(ui, format!("▶ {}", s.launch_btn))
+                                })
+                                .inner
+                                .clicked()
+                            {
                                 to_launch = Some(game.clone());
                             }
                         });
@@ -317,13 +328,12 @@ impl LauncherApp {
 
         // Process pending game launch on a background thread (keeps UI smooth during large .gmpk extraction)
         if let Some(game) = self.pending_launch.take() {
-            let already_running = self
-                .running_game
-                .lock()
-                .ok()
-                .and_then(|g| g.clone());
+            let already_running = self.running_game.lock().ok().and_then(|g| g.clone());
             if let Some(active_title) = already_running {
-                self.toast = Some(ToastSnackbar::new(format!("Already running: {active_title}"), true));
+                self.toast = Some(ToastSnackbar::new(
+                    format!("Already running: {active_title}"),
+                    true,
+                ));
             } else {
                 let is_gmpk = game.kind == GameSourceKind::Gmpk;
                 if let Ok(mut guard) = self.running_game.lock() {
@@ -344,34 +354,32 @@ impl LauncherApp {
                 let toast_ref = Arc::clone(&self.pending_launch_toast);
                 let restore_ref = Arc::clone(&self.restore_window_flag);
                 let ctx_clone = ctx.clone();
-                std::thread::spawn(move || {
-                    match launch_game(&game, &settings_owned) {
-                        Ok((mut child, msg)) => {
-                            if let Ok(mut guard) = running_ref.lock() {
-                                *guard = Some(game.title.clone());
-                            }
-                            if let Ok(mut t) = toast_ref.lock() {
-                                *t = Some((msg, false));
-                            }
-                            ctx_clone.send_viewport_cmd(ViewportCommand::Minimized(true));
-                            ctx_clone.send_viewport_cmd(ViewportCommand::Visible(false));
-                            ctx_clone.request_repaint();
-                            let _ = child.wait();
-                            if let Ok(mut guard) = running_ref.lock() {
-                                *guard = None;
-                            }
-                            restore_ref.store(true, Ordering::SeqCst);
-                            ctx_clone.request_repaint();
+                std::thread::spawn(move || match launch_game(&game, &settings_owned) {
+                    Ok((mut child, msg)) => {
+                        if let Ok(mut guard) = running_ref.lock() {
+                            *guard = Some(game.title.clone());
                         }
-                        Err(e) => {
-                            if let Ok(mut guard) = running_ref.lock() {
-                                *guard = None;
-                            }
-                            if let Ok(mut t) = toast_ref.lock() {
-                                *t = Some((e, true));
-                            }
-                            ctx_clone.request_repaint();
+                        if let Ok(mut t) = toast_ref.lock() {
+                            *t = Some((msg, false));
                         }
+                        ctx_clone.send_viewport_cmd(ViewportCommand::Minimized(true));
+                        ctx_clone.send_viewport_cmd(ViewportCommand::Visible(false));
+                        ctx_clone.request_repaint();
+                        let _ = child.wait();
+                        if let Ok(mut guard) = running_ref.lock() {
+                            *guard = None;
+                        }
+                        restore_ref.store(true, Ordering::SeqCst);
+                        ctx_clone.request_repaint();
+                    }
+                    Err(e) => {
+                        if let Ok(mut guard) = running_ref.lock() {
+                            *guard = None;
+                        }
+                        if let Ok(mut t) = toast_ref.lock() {
+                            *t = Some((e, true));
+                        }
+                        ctx_clone.request_repaint();
                     }
                 });
             }
@@ -504,21 +512,24 @@ impl LauncherApp {
                     .inner_margin(Margin::symmetric(22, 18)),
             )
             .show(ctx, |ui| {
-
-
                 let overscroll = self.settings.overscroll_enabled;
                 let tab_alpha = self.tab_anim.opacity();
-                stretch_scroll_area(ui, ("launcher_scroll", self.nav.index()), overscroll, |ui| {
-                    ui.multiply_opacity(tab_alpha);
-                    match self.nav {
-                        NavSection::Library => self.ui_library(ui, s),
-                        NavSection::Tools => self.tools.ui(ui, s),
-                        NavSection::Hotkeys => self.hotkeys.ui(ui, s),
-                        NavSection::Settings => ui_settings_panel(ui, &mut self.settings, s),
-                        NavSection::Help => ui_help_panel(ui, s),
-                        NavSection::About => ui_about_panel(ui, s),
-                    }
-                });
+                stretch_scroll_area(
+                    ui,
+                    ("launcher_scroll", self.nav.index()),
+                    overscroll,
+                    |ui| {
+                        ui.multiply_opacity(tab_alpha);
+                        match self.nav {
+                            NavSection::Library => self.ui_library(ui, s),
+                            NavSection::Tools => self.tools.ui(ui, s),
+                            NavSection::Hotkeys => self.hotkeys.ui(ui, s),
+                            NavSection::Settings => ui_settings_panel(ui, &mut self.settings, s),
+                            NavSection::Help => ui_help_panel(ui, s),
+                            NavSection::About => ui_about_panel(ui, s),
+                        }
+                    },
+                );
             });
 
         // Drag-and-drop highlight scrim

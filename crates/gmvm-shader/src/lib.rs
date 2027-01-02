@@ -183,11 +183,7 @@ pub fn transpile_gm_shader(
     // Collect varyings (union of vertex outputs and fragment inputs, preserving order).
     let mut varyings: Vec<VaryingDecl> = Vec::new();
     let mut seen_varying: HashMap<String, usize> = HashMap::new();
-    for (vname, vty) in v_parsed
-        .varyings
-        .iter()
-        .chain(f_parsed.varyings.iter())
-    {
+    for (vname, vty) in v_parsed.varyings.iter().chain(f_parsed.varyings.iter()) {
         if !seen_varying.contains_key(vname) {
             let loc = varyings.len() as u32;
             seen_varying.insert(vname.clone(), varyings.len());
@@ -244,7 +240,10 @@ pub fn transpile_gm_shader(
     let mut offset = 0usize;
     for u in &raw_uniforms {
         let Some(ty) = UniformType::from_glsl(&u.ty) else {
-            warnings.push(format!("unsupported uniform type `{}` for `{}`", u.ty, u.name));
+            warnings.push(format!(
+                "unsupported uniform type `{}` for `{}`",
+                u.ty, u.name
+            ));
             continue;
         };
         let (align, size) = if let Some(len) = u.array_len {
@@ -299,7 +298,12 @@ pub fn transpile_gm_shader(
                     UniformType::Int | UniformType::IVec2 | UniformType::IVec3 => "vec4<i32>",
                     other => other.wgsl_type(),
                 };
-                wgsl.push_str(&format!("    {}: array<{}, {}>,\n", f.name, elem_ty, len.max(1)));
+                wgsl.push_str(&format!(
+                    "    {}: array<{}, {}>,\n",
+                    f.name,
+                    elem_ty,
+                    len.max(1)
+                ));
             } else {
                 wgsl.push_str(&format!("    {}: {},\n", f.name, f.ty.wgsl_type()));
             }
@@ -381,7 +385,10 @@ struct VsOut {
 "#,
     );
     for v in &varyings {
-        wgsl.push_str(&format!("    @location({}) {}: {},\n", v.location, v.name, v.ty));
+        wgsl.push_str(&format!(
+            "    @location({}) {}: {},\n",
+            v.location, v.name, v.ty
+        ));
     }
     wgsl.push_str("};\n\n");
 
@@ -968,7 +975,11 @@ fn glsl_type_dim(ty: &str) -> Option<u8> {
 }
 
 fn parse_global_dim(decl: &str) -> Option<(String, u8)> {
-    let rest = decl.trim().strip_prefix("const ").unwrap_or(decl.trim()).trim();
+    let rest = decl
+        .trim()
+        .strip_prefix("const ")
+        .unwrap_or(decl.trim())
+        .trim();
     let mut words = rest.split_whitespace();
     let ty = words.next()?;
     let dim = glsl_type_dim(ty)?;
@@ -1037,7 +1048,12 @@ fn translate_function(func: &HelperFunc, ctx: &mut TranspileCtx<'_>) -> String {
         }
         let parts: Vec<&str> = p
             .split_whitespace()
-            .filter(|t| !matches!(*t, "in" | "out" | "inout" | "const" | "lowp" | "mediump" | "highp"))
+            .filter(|t| {
+                !matches!(
+                    *t,
+                    "in" | "out" | "inout" | "const" | "lowp" | "mediump" | "highp"
+                )
+            })
             .collect();
         if parts.len() >= 2 {
             let pty = map_glsl_type(parts[0]);
@@ -1343,10 +1359,12 @@ fn try_rewrite_swizzle_assign(stmt: &str, ctx: &TranspileCtx<'_>) -> Option<Stri
     if base.is_empty() || swiz.len() < 2 || swiz.len() > 4 {
         return None;
     }
-    if !swiz
-        .bytes()
-        .all(|b| matches!(b, b'x' | b'y' | b'z' | b'w' | b'r' | b'g' | b'b' | b'a' | b's' | b't' | b'p' | b'q'))
-    {
+    if !swiz.bytes().all(|b| {
+        matches!(
+            b,
+            b'x' | b'y' | b'z' | b'w' | b'r' | b'g' | b'b' | b'a' | b's' | b't' | b'p' | b'q'
+        )
+    }) {
         return None;
     }
     let base_tr = translate_expr(base, ctx);
@@ -1473,7 +1491,11 @@ fn translate_expr(expr: &str, ctx: &TranspileCtx<'_>) -> String {
     s = replace_ident(&s, "gm_VS_FogEnabled", "(gm_builtin.gm_FogParams.x > 0.5)");
     s = replace_ident(&s, "gm_FogStart", "gm_builtin.gm_FogParams.y");
     s = replace_ident(&s, "gm_RcpFogRange", "gm_builtin.gm_FogParams.z");
-    s = replace_ident(&s, "gm_AlphaTestEnabled", "(gm_builtin.gm_AlphaTest.x > 0.5)");
+    s = replace_ident(
+        &s,
+        "gm_AlphaTestEnabled",
+        "(gm_builtin.gm_AlphaTest.x > 0.5)",
+    );
     s = replace_ident(&s, "gm_AlphaRefValue", "gm_builtin.gm_AlphaTest.y");
 
     // Rewrite stage-specific built-ins & attributes/varyings.
@@ -1571,9 +1593,22 @@ fn infer_vec_dim(expr: &str, var_dims: &HashMap<String, u8>) -> u8 {
         let sw = t[dot + 1..].trim();
         if !sw.is_empty()
             && sw.len() <= 4
-            && sw
-                .bytes()
-                .all(|b| matches!(b, b'x' | b'y' | b'z' | b'w' | b'r' | b'g' | b'b' | b'a' | b's' | b't' | b'p' | b'q'))
+            && sw.bytes().all(|b| {
+                matches!(
+                    b,
+                    b'x' | b'y'
+                        | b'z'
+                        | b'w'
+                        | b'r'
+                        | b'g'
+                        | b'b'
+                        | b'a'
+                        | b's'
+                        | b't'
+                        | b'p'
+                        | b'q'
+                )
+            })
         {
             return sw.len() as u8;
         }
@@ -1657,7 +1692,8 @@ fn rewrite_vec_scalar_builtins(src: &str, var_dims: &HashMap<String, u8>) -> Str
                 let after = i + fname.len();
                 if after < bytes.len() && bytes[after] == b'(' {
                     if let Some(close) = find_matching_paren(&result, after) {
-                        let inner = rewrite_vec_scalar_builtins(&result[after + 1..close], var_dims);
+                        let inner =
+                            rewrite_vec_scalar_builtins(&result[after + 1..close], var_dims);
                         let args = split_top_level(&inner, ',');
                         if args.len() == expected_args {
                             let max_dim = args
@@ -1778,9 +1814,7 @@ fn rewrite_texture2d(src: &str, custom_samplers: &[String]) -> String {
         let mut i = 0;
         let bytes = result.as_bytes();
         while i < bytes.len() {
-            if result[i..].starts_with(fn_name)
-                && (i == 0 || !is_ident_char(bytes[i - 1]))
-            {
+            if result[i..].starts_with(fn_name) && (i == 0 || !is_ident_char(bytes[i - 1])) {
                 let after = i + fn_name.len();
                 let mut j = after;
                 while j < bytes.len() && bytes[j].is_ascii_whitespace() {
@@ -2108,7 +2142,10 @@ mod tests {
         assert!(res.wgsl.contains("@vertex"));
         assert!(res.wgsl.contains("@fragment"));
         assert!(res.wgsl.contains("out.position = gm_builtin.gm_Matrices[MATRIX_WORLD_VIEW_PROJECTION] * object_space_pos;"));
-        assert!(res.wgsl.contains("textureSample(gm_BaseTexture, gm_BaseSampler, in.v_vTexcoord)"));
+        assert!(
+            res.wgsl
+                .contains("textureSample(gm_BaseTexture, gm_BaseSampler, in.v_vTexcoord)")
+        );
         assert!(res.uniforms.is_empty());
         assert!(res.samplers.is_empty());
     }
@@ -2197,7 +2234,9 @@ mod tests {
         "#;
         let res = transpile_gm_shader("shd_pal_swapper_test", vs, fs).unwrap();
         assert!(res.wgsl.contains("DoAlphaTest(col);"));
-        assert!(!res.wgsl.contains("gl_FragColor.a <= gm_builtin.gm_AlphaTest.y"));
+        assert!(
+            !res.wgsl
+                .contains("gl_FragColor.a <= gm_builtin.gm_AlphaTest.y")
+        );
     }
-
 }

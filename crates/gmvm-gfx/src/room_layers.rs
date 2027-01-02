@@ -357,14 +357,10 @@ impl Layer {
             }
         }
         if pointer == 0 {
-            for (index, tile) in read_tiles(
-                archive,
-                legacy_tiles,
-                info.version[0] < 2,
-                &mut alloc_elem,
-            )?
-            .into_iter()
-            .enumerate()
+            for (index, tile) in
+                read_tiles(archive, legacy_tiles, info.version[0] < 2, &mut alloc_elem)?
+                    .into_iter()
+                    .enumerate()
             {
                 layers.push(Self {
                     data: LayerData::Assets {
@@ -446,10 +442,8 @@ impl Layer {
         };
         let draw_sprites = |sprites: &[LayerSprite], canvas: &mut Canvas| -> Result<()> {
             for sprite in sprites {
-                let mut draw = default_sprite_draw([
-                    at[0] + sprite.position[0],
-                    at[1] + sprite.position[1],
-                ]);
+                let mut draw =
+                    default_sprite_draw([at[0] + sprite.position[0], at[1] + sprite.position[1]]);
                 draw.id = sprite.sprite;
                 draw.scale = sprite.scale;
                 draw.angle = sprite.angle;
@@ -563,7 +557,10 @@ impl TileMap {
         fps: f64,
         shader: Option<&PreparedShader<'_>>,
     ) -> Result<()> {
-        let at = [layer_at[0] + self.position[0], layer_at[1] + self.position[1]];
+        let at = [
+            layer_at[0] + self.position[0],
+            layer_at[1] + self.position[1],
+        ];
         let Some(bg) = graphics
             .background(self.tileset)
             .filter(|bg| bg.columns != 0 && bg.frames != 0 && !bg.tile_size.contains(&0))
@@ -700,11 +697,7 @@ fn read_tiles(
         .collect()
 }
 
-fn read_tilemap(
-    reader: &mut Cursor<'_>,
-    compressed: bool,
-    element_id: i32,
-) -> Result<TileMap> {
+fn read_tilemap(reader: &mut Cursor<'_>, compressed: bool, element_id: i32) -> Result<TileMap> {
     let tileset = reader.int()?;
     let width = reader.uint()? as usize;
     let height = reader.uint()? as usize;

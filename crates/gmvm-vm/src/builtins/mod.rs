@@ -19,16 +19,15 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-
 mod collections_ext;
 mod core_math_str;
 mod draw_geom;
 mod draw_render;
 mod gameplay_ext;
 mod helpers;
-mod world_io;
 #[cfg(test)]
 mod tests;
+mod world_io;
 
 pub(crate) use helpers::{Random, now_datetime_parts};
 
@@ -109,10 +108,22 @@ impl Vm {
                     let wf = f64::from(w.max(1));
                     let hf = f64::from(h.max(1));
                     [
-                        2.0 / wf, 0.0, 0.0, 0.0,
-                        0.0, -2.0 / hf, 0.0, 0.0,
-                        0.0, 0.0, 1.0 / 32000.0, 0.0,
-                        -1.0, 1.0, 0.5, 1.0,
+                        2.0 / wf,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        -2.0 / hf,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0 / 32000.0,
+                        0.0,
+                        -1.0,
+                        1.0,
+                        0.5,
+                        1.0,
                     ]
                 };
                 canvas.set_matrices_3d(

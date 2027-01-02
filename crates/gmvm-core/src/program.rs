@@ -531,10 +531,8 @@ impl Program {
             if body_len == 0 {
                 continue;
             }
-            let mut entries: Vec<usize> = code_ids
-                .iter()
-                .map(|&cid| self.codes[cid].entry)
-                .collect();
+            let mut entries: Vec<usize> =
+                code_ids.iter().map(|&cid| self.codes[cid].entry).collect();
             entries.sort_unstable();
             entries.dedup();
             // Build partitions [start, end)

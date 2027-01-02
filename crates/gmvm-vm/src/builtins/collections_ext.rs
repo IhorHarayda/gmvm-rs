@@ -14,7 +14,8 @@ impl Vm {
         let get = |index: usize| args.get(index).cloned().unwrap_or_default();
         let num = |index: usize| args.get(index).map(Value::real).unwrap_or_default();
         let integer = |index: usize| args.get(index).map(Value::id).unwrap_or_default();
-        let selector_arg = |index: usize| args.get(index).and_then(Value::selector_id).unwrap_or(-4);
+        let selector_arg =
+            |index: usize| args.get(index).and_then(Value::selector_id).unwrap_or(-4);
         let yes = |index: usize| args.get(index).is_some_and(Value::truth);
         let text = |index: usize| get(index).to_string();
         let id = match context.this {
@@ -58,7 +59,12 @@ impl Vm {
             "array_contains" => {
                 if let Array(items) = get(0) {
                     let needle = get(1);
-                    Bool(items.borrow().iter().any(|v| v.equal(&needle, self.epsilon)))
+                    Bool(
+                        items
+                            .borrow()
+                            .iter()
+                            .any(|v| v.equal(&needle, self.epsilon)),
+                    )
                 } else {
                     Bool(false)
                 }
@@ -227,7 +233,13 @@ impl Vm {
             | "ds_grid_resize" => {
                 let eps = self.epsilon;
                 let (w, h, cells) = self.data.grid(integer(0))?;
-                let clamp_region = |x1: i32, y1: i32, x2: i32, y2: i32, w: usize, h: usize| -> Option<(usize, usize, usize, usize)> {
+                let clamp_region = |x1: i32,
+                                    y1: i32,
+                                    x2: i32,
+                                    y2: i32,
+                                    w: usize,
+                                    h: usize|
+                 -> Option<(usize, usize, usize, usize)> {
                     if w == 0 || h == 0 {
                         return None;
                     }
@@ -263,8 +275,12 @@ impl Vm {
                     "ds_grid_set" | "ds_grid_set_pre" | "ds_grid_set_post" => {
                         let (x, y) = (integer(1), integer(2));
                         let new_val = get(3);
-                        let old_val = if x >= 0 && y >= 0 && (x as usize) < *w && (y as usize) < *h {
-                            std::mem::replace(&mut cells[y as usize * *w + x as usize], new_val.clone())
+                        let old_val = if x >= 0 && y >= 0 && (x as usize) < *w && (y as usize) < *h
+                        {
+                            std::mem::replace(
+                                &mut cells[y as usize * *w + x as usize],
+                                new_val.clone(),
+                            )
                         } else {
                             Int(0)
                         };
@@ -344,9 +360,7 @@ impl Vm {
                         }
                         Undefined
                     }
-                    "ds_grid_get_sum"
-                    | "ds_grid_get_mean"
-                    | "ds_grid_get_min"
+                    "ds_grid_get_sum" | "ds_grid_get_mean" | "ds_grid_get_min"
                     | "ds_grid_get_max" => {
                         let Some((x1, y1, x2, y2)) =
                             clamp_region(integer(1), integer(2), integer(3), integer(4), *w, *h)
@@ -369,13 +383,25 @@ impl Vm {
                         Real(match name {
                             "ds_grid_get_sum" => sum,
                             "ds_grid_get_mean" => {
-                                if count > 0 { sum / count as f64 } else { 0.0 }
+                                if count > 0 {
+                                    sum / count as f64
+                                } else {
+                                    0.0
+                                }
                             }
                             "ds_grid_get_min" => {
-                                if count > 0 { best_min } else { 0.0 }
+                                if count > 0 {
+                                    best_min
+                                } else {
+                                    0.0
+                                }
                             }
                             _ => {
-                                if count > 0 { best_max } else { 0.0 }
+                                if count > 0 {
+                                    best_max
+                                } else {
+                                    0.0
+                                }
                             }
                         })
                     }
@@ -415,13 +441,25 @@ impl Vm {
                         Real(match name {
                             "ds_grid_get_disk_sum" => sum,
                             "ds_grid_get_disk_mean" => {
-                                if count > 0 { sum / count as f64 } else { 0.0 }
+                                if count > 0 {
+                                    sum / count as f64
+                                } else {
+                                    0.0
+                                }
                             }
                             "ds_grid_get_disk_min" => {
-                                if count > 0 { best_min } else { 0.0 }
+                                if count > 0 {
+                                    best_min
+                                } else {
+                                    0.0
+                                }
                             }
                             _ => {
-                                if count > 0 { best_max } else { 0.0 }
+                                if count > 0 {
+                                    best_max
+                                } else {
+                                    0.0
+                                }
                             }
                         })
                     }
@@ -527,12 +565,8 @@ impl Vm {
                 *self.data.stack(integer(0))? = src;
                 Undefined
             }
-            "ds_stack_clear"
-            | "ds_stack_size"
-            | "ds_stack_empty"
-            | "ds_stack_push"
-            | "ds_stack_pop"
-            | "ds_stack_top" => {
+            "ds_stack_clear" | "ds_stack_size" | "ds_stack_empty" | "ds_stack_push"
+            | "ds_stack_pop" | "ds_stack_top" => {
                 let stack = self.data.stack(integer(0))?;
                 match name {
                     "ds_stack_clear" => {
@@ -557,13 +591,8 @@ impl Vm {
                 *self.data.queue(integer(0))? = src;
                 Undefined
             }
-            "ds_queue_clear"
-            | "ds_queue_size"
-            | "ds_queue_empty"
-            | "ds_queue_enqueue"
-            | "ds_queue_dequeue"
-            | "ds_queue_head"
-            | "ds_queue_tail" => {
+            "ds_queue_clear" | "ds_queue_size" | "ds_queue_empty" | "ds_queue_enqueue"
+            | "ds_queue_dequeue" | "ds_queue_head" | "ds_queue_tail" => {
                 let queue = self.data.queue(integer(0))?;
                 match name {
                     "ds_queue_clear" => {
@@ -608,17 +637,19 @@ impl Vm {
                 Bool(true)
             }
             "file_copy" => {
-                if let (Some(src), Some(dst)) =
-                    (self.world.read_path(&text(0)), self.world.file_path(&text(1)))
-                {
+                if let (Some(src), Some(dst)) = (
+                    self.world.read_path(&text(0)),
+                    self.world.file_path(&text(1)),
+                ) {
                     let _ = crate::vfs::copy(src, dst);
                 }
                 Undefined
             }
             "file_rename" => {
-                if let (Some(src), Some(dst)) =
-                    (self.world.read_path(&text(0)), self.world.file_path(&text(1)))
-                {
+                if let (Some(src), Some(dst)) = (
+                    self.world.read_path(&text(0)),
+                    self.world.file_path(&text(1)),
+                ) {
                     if src.starts_with(&self.world.save_root) {
                         let _ = crate::vfs::rename(src, dst);
                     } else {
@@ -726,9 +757,7 @@ impl Vm {
             | "audio_system_is_initialised"
             | "audio_system_is_initialized" => Bool(true),
             "audio_group_set_gain" => {
-                self.world
-                    .audio
-                    .set_group_gain(integer(0), num(1), num(2));
+                self.world.audio.set_group_gain(integer(0), num(1), num(2));
                 Undefined
             }
             "audio_listener_position" => {
@@ -771,26 +800,25 @@ impl Vm {
             "os_powersave_enable" | "os_set_orientation_lock" | "url_open" => Undefined,
             "os_get_info" => Int(self.data.create(DataStructure::Map(DsMap::default()))?),
             "os_get_config" => Text(Arc::from("Default")),
-            "environment_get_variable" => Text(Arc::from(
-                std::env::var(text(0)).unwrap_or_default(),
-            )),
+            "environment_get_variable" => {
+                Text(Arc::from(std::env::var(text(0)).unwrap_or_default()))
+            }
             "game_restart" => {
                 self.world.restart_requested = true;
                 Undefined
             }
             "gamepad_set_vibration" => {
-                self.world
-                    .pads
-                    .set_vibration(integer(0), num(1), num(2));
+                self.world.pads.set_vibration(integer(0), num(1), num(2));
                 Undefined
             }
             "gamepad_set_color" | "gamepad_set_colour" => {
-                self.world
-                    .pads
-                    .set_color(integer(0), integer(1) as u32);
+                self.world.pads.set_color(integer(0), integer(1) as u32);
                 Undefined
             }
-            "show_message" | "debug_event" | "gc_collect" | "gc_enable"
+            "show_message"
+            | "debug_event"
+            | "gc_collect"
+            | "gc_enable"
             | "random_use_old_version" => Undefined,
             "gc_is_enabled" => Bool(true),
             "point_distance_3d" => {
@@ -917,17 +945,35 @@ impl Vm {
             "date_year_span" => Real((num(1) - num(0)).abs() / 365.2425),
             "date_compare_datetime" => {
                 let diff = num(0) - num(1);
-                Int(if diff.abs() < 1e-6 { 0 } else if diff < 0.0 { -1 } else { 1 })
+                Int(if diff.abs() < 1e-6 {
+                    0
+                } else if diff < 0.0 {
+                    -1
+                } else {
+                    1
+                })
             }
             "date_compare_date" => {
                 let a = num(0).floor();
                 let b = num(1).floor();
-                Int(if a < b { -1 } else if a > b { 1 } else { 0 })
+                Int(if a < b {
+                    -1
+                } else if a > b {
+                    1
+                } else {
+                    0
+                })
             }
             "date_compare_time" => {
                 let a = num(0).rem_euclid(1.0);
                 let b = num(1).rem_euclid(1.0);
-                Int(if (a - b).abs() < 1e-6 { 0 } else if a < b { -1 } else { 1 })
+                Int(if (a - b).abs() < 1e-6 {
+                    0
+                } else if a < b {
+                    -1
+                } else {
+                    1
+                })
             }
             "date_date_of" => Real(num(0).floor()),
             "date_time_of" => Real(num(0).rem_euclid(1.0)),
@@ -946,7 +992,9 @@ impl Vm {
             }
             "date_datetime_string" => {
                 let (y, m, d, hh, mm, ss, _, _) = decode_gm_datetime(num(0));
-                Text(Arc::from(format!("{y:04}-{m:02}-{d:02} {hh:02}:{mm:02}:{ss:02}")))
+                Text(Arc::from(format!(
+                    "{y:04}-{m:02}-{d:02} {hh:02}:{mm:02}:{ss:02}"
+                )))
             }
             "date_date_string" => {
                 let (y, m, d, _, _, _, _, _) = decode_gm_datetime(num(0));
@@ -1029,7 +1077,10 @@ impl Vm {
             "part_system_create" => {
                 let id = self.world.render.next_part_system;
                 self.world.render.next_part_system = id.saturating_add(1);
-                self.world.render.part_systems.insert(id, ParticleSystem::default());
+                self.world
+                    .render
+                    .part_systems
+                    .insert(id, ParticleSystem::default());
                 Int(id)
             }
             "part_system_create_layer" => {
@@ -1158,7 +1209,10 @@ impl Vm {
             "part_type_create" => {
                 let id = self.world.render.next_part_type;
                 self.world.render.next_part_type = id.saturating_add(1);
-                self.world.render.part_types.insert(id, ParticleType::default());
+                self.world
+                    .render
+                    .part_types
+                    .insert(id, ParticleType::default());
                 Int(id)
             }
             "part_type_destroy" => {
@@ -1487,14 +1541,15 @@ impl Vm {
                 .and_then(Option::as_ref)
                 .map(|p| p.points.len() as i32)
                 .unwrap_or(0)),
-            "path_get_length" => Real(self
-                .world
-                .assets
-                .paths
-                .get(integer(0) as usize)
-                .and_then(Option::as_ref)
-                .map(|p| p.length())
-                .unwrap_or(0.0)),
+            "path_get_length" => Real(
+                self.world
+                    .assets
+                    .paths
+                    .get(integer(0) as usize)
+                    .and_then(Option::as_ref)
+                    .map(|p| p.length())
+                    .unwrap_or(0.0),
+            ),
             "path_get_x" | "path_get_y" => {
                 let pt = self
                     .world
@@ -1512,23 +1567,25 @@ impl Vm {
                     "path_get_point_y" => 1,
                     _ => 2,
                 };
-                Real(self
-                    .world
+                Real(
+                    self.world
+                        .assets
+                        .paths
+                        .get(integer(0) as usize)
+                        .and_then(Option::as_ref)
+                        .and_then(|p| p.points.get(integer(1) as usize))
+                        .map(|pt| pt[idx])
+                        .unwrap_or(0.0),
+                )
+            }
+            "path_get_closed" => Bool(
+                self.world
                     .assets
                     .paths
                     .get(integer(0) as usize)
                     .and_then(Option::as_ref)
-                    .and_then(|p| p.points.get(integer(1) as usize))
-                    .map(|pt| pt[idx])
-                    .unwrap_or(0.0))
-            }
-            "path_get_closed" => Bool(self
-                .world
-                .assets
-                .paths
-                .get(integer(0) as usize)
-                .and_then(Option::as_ref)
-                .is_some_and(|p| p.closed)),
+                    .is_some_and(|p| p.closed),
+            ),
             "path_get_kind" => Int(self
                 .world
                 .assets

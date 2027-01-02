@@ -180,18 +180,17 @@ fn collect_game_files(root: &Path) -> Result<Vec<(String, PathBuf, u64)>> {
     Ok(out)
 }
 
-fn collect_recursive(
-    root: &Path,
-    dir: &Path,
-    out: &mut Vec<(String, PathBuf, u64)>,
-) -> Result<()> {
+fn collect_recursive(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf, u64)>) -> Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
         let ft = entry.file_type()?;
         if ft.is_dir() {
             let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-            if matches!(name.as_str(), ".git" | "__macosx" | "target" | "screenshots") {
+            if matches!(
+                name.as_str(),
+                ".git" | "__macosx" | "target" | "screenshots"
+            ) {
                 continue;
             }
             collect_recursive(root, &path, out)?;
@@ -249,8 +248,8 @@ pub fn serve(opts: ServeOptions) -> Result<()> {
         .collect();
 
     let addr = format!("{}:{}", opts.host, opts.port);
-    let listener = TcpListener::bind(&addr)
-        .map_err(|e| Error::new(format!("failed to bind {addr}: {e}")))?;
+    let listener =
+        TcpListener::bind(&addr).map_err(|e| Error::new(format!("failed to bind {addr}: {e}")))?;
 
     println!("gmvm serve -> http://{}:{}", opts.host, opts.port);
     if opts.host == "0.0.0.0" {
@@ -568,7 +567,11 @@ mod tests {
         fs::write(base.join("data.win"), b"MAIN").unwrap();
         fs::write(base.join("mus").join("shared.ogg"), b"OGG0").unwrap();
         fs::write(base.join("chapter1_windows").join("data.win"), b"CH1").unwrap();
-        fs::write(base.join("chapter1_windows").join("mus").join("a.ogg"), b"OGG1").unwrap();
+        fs::write(
+            base.join("chapter1_windows").join("mus").join("a.ogg"),
+            b"OGG1",
+        )
+        .unwrap();
         fs::write(base.join("chapter2_windows").join("data.win"), b"CH2").unwrap();
 
         let bundle = discover_served_bundle(&base).unwrap();

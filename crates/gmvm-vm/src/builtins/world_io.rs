@@ -14,7 +14,8 @@ impl Vm {
         let get = |index: usize| args.get(index).cloned().unwrap_or_default();
         let num = |index: usize| args.get(index).map(Value::real).unwrap_or_default();
         let integer = |index: usize| args.get(index).map(Value::id).unwrap_or_default();
-        let selector_arg = |index: usize| args.get(index).and_then(Value::selector_id).unwrap_or(-4);
+        let selector_arg =
+            |index: usize| args.get(index).and_then(Value::selector_id).unwrap_or(-4);
         let yes = |index: usize| args.get(index).is_some_and(Value::truth);
         let text = |index: usize| get(index).to_string();
         let id = match context.this {
@@ -23,7 +24,9 @@ impl Vm {
         };
         let _ = (&get, &num, &integer, &selector_arg, &yes, &text, id, depth);
         let ret = match name {
-            "background_exists" => Bool(self.world.assets.graphics.background(integer(0)).is_some()),
+            "background_exists" => {
+                Bool(self.world.assets.graphics.background(integer(0)).is_some())
+            }
             "background_get_name" | "tileset_get_name" => Text(
                 self.world
                     .assets
@@ -147,11 +150,11 @@ impl Vm {
                 Undefined
             }
             "sprite_set_speed" => {
-                let _ = self
-                    .world
-                    .assets
-                    .graphics
-                    .set_sprite_speed(integer(0), num(1), integer(2) != 0);
+                let _ = self.world.assets.graphics.set_sprite_speed(
+                    integer(0),
+                    num(1),
+                    integer(2) != 0,
+                );
                 Undefined
             }
             "sprite_set_bbox_mode" => {
@@ -278,7 +281,8 @@ impl Vm {
             }
             "instance_create_layer" => {
                 let layer = self.world.layers.iter().find(|layer| {
-                    layer.id == integer(2) || matches!(get(2), Text(name) if name.eq_ignore_ascii_case(&layer.name))
+                    layer.id == integer(2)
+                        || matches!(get(2), Text(name) if name.eq_ignore_ascii_case(&layer.name))
                 });
                 let layer = layer
                     .map(|layer| (layer.id, layer.depth))

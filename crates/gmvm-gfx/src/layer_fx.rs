@@ -3,8 +3,8 @@
 //! Applies standard GameMaker `_filter_*` and `_effect_*` layer filters to a `Canvas`
 //! during layer rendering using the parameters configured via `fx_create` / `fx_set_parameter`.
 
-use crate::graphics::Canvas;
 use crate::Value;
+use crate::graphics::Canvas;
 
 fn get_f32(fx: &Value, key: &str, default: f32) -> f32 {
     if let Value::Struct(s) = fx {
@@ -206,14 +206,14 @@ pub fn apply_layer_fx(canvas: &mut Canvas, fx: &Value, time_sec: f32) {
                     pixels[idx] = (pixels[idx] as f32 * (1.0 - smooth) + col[0] * 255.0 * smooth)
                         .clamp(0.0, 255.0)
                         .round() as u8;
-                    pixels[idx + 1] =
-                        (pixels[idx + 1] as f32 * (1.0 - smooth) + col[1] * 255.0 * smooth)
-                            .clamp(0.0, 255.0)
-                            .round() as u8;
-                    pixels[idx + 2] =
-                        (pixels[idx + 2] as f32 * (1.0 - smooth) + col[2] * 255.0 * smooth)
-                            .clamp(0.0, 255.0)
-                            .round() as u8;
+                    pixels[idx + 1] = (pixels[idx + 1] as f32 * (1.0 - smooth)
+                        + col[1] * 255.0 * smooth)
+                        .clamp(0.0, 255.0)
+                        .round() as u8;
+                    pixels[idx + 2] = (pixels[idx + 2] as f32 * (1.0 - smooth)
+                        + col[2] * 255.0 * smooth)
+                        .clamp(0.0, 255.0)
+                        .round() as u8;
                 }
             }
         }
@@ -343,10 +343,18 @@ mod tests {
         canvas.clear(Color(0x0000_00ff), 1.0); // pure red (255, 0, 0, 255)
 
         let mut map = Variables::default();
-        map.insert(Arc::from("name"), Value::Text(Arc::from("_filter_tintfilter")));
+        map.insert(
+            Arc::from("name"),
+            Value::Text(Arc::from("_filter_tintfilter")),
+        );
         map.insert(
             Arc::from("g_TintCol"),
-            Value::array(vec![Value::Real(0.5), Value::Real(1.0), Value::Real(1.0), Value::Real(1.0)]),
+            Value::array(vec![
+                Value::Real(0.5),
+                Value::Real(1.0),
+                Value::Real(1.0),
+                Value::Real(1.0),
+            ]),
         );
         let fx = Value::object(map);
         apply_layer_fx(&mut canvas, &fx, 0.0);
@@ -355,7 +363,10 @@ mod tests {
         assert_eq!(canvas.pixels()[2], 0);
 
         let mut gmap = Variables::default();
-        gmap.insert(Arc::from("name"), Value::Text(Arc::from("_filter_greyscale")));
+        gmap.insert(
+            Arc::from("name"),
+            Value::Text(Arc::from("_filter_greyscale")),
+        );
         gmap.insert(Arc::from("g_Intensity"), Value::Real(1.0));
         apply_layer_fx(&mut canvas, &Value::object(gmap), 0.0);
         assert_eq!(canvas.pixels()[0], canvas.pixels()[1]);

@@ -41,9 +41,7 @@ const VK_C: i32 = 67;
 const VK_X: i32 = 88;
 const VK_Z: i32 = 90;
 
-const TAS_KEYS: [i32; 7] = [
-    VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_Z, VK_X, VK_C,
-];
+const TAS_KEYS: [i32; 7] = [VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_Z, VK_X, VK_C];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TasPhase {
@@ -178,16 +176,7 @@ impl YellowMinibossTas {
         //   -> 1575 (gap 1540..1610) -> 1505 (gap 1470..1540) -> 1365 (gap 1320..1410)
         //   -> 1260 (gap 1200..1320, 36px) -> 1065 (gap 1030..1100) -> 910 (left clear floor)
         self.waypoints = vec![
-            2296.0,
-            2156.0,
-            2016.0,
-            1876.0,
-            1701.0,
-            1576.0,
-            1506.5,
-            1258.0,
-            1062.0,
-            915.0,
+            2296.0, 2156.0, 2016.0, 1876.0, 1701.0, 1576.0, 1506.5, 1258.0, 1062.0, 915.0,
         ];
     }
 
@@ -254,7 +243,6 @@ impl YellowMinibossTas {
                         self.wp_index,
                         self.waypoints.get(self.wp_index)
                     );
-
                 }
             }
             TasPhase::Crossing => {
@@ -312,7 +300,10 @@ impl YellowMinibossTas {
                         if player.x > 2445.0 {
                             desired[0] = true; // safe ledge or max-distance jump, build momentum immediately
                         }
-                    } else if player.hspeed.abs() > 1.0 && self.settle_frames < 5 && (player.x - target_x).abs() <= 210.0 {
+                    } else if player.hspeed.abs() > 1.0
+                        && self.settle_frames < 5
+                        && (player.x - target_x).abs() <= 210.0
+                    {
                         self.settle_frames += 1;
                         if player.hspeed < -1.0 {
                             desired[1] = true; // brake RIGHT
@@ -322,7 +313,7 @@ impl YellowMinibossTas {
                     } else {
                         // Initiate a full-height jump! Hold VK_X continuously through the 2-frame squat + upward arc.
                         desired[5] = true; // VK_X (jump)
-                                                let dist = (player.x - target_x).abs();
+                        let dist = (player.x - target_x).abs();
                         self.jump_hold_frames = 22;
                         self.settle_frames = 0;
                         if self.verbose {
@@ -401,8 +392,10 @@ impl YellowMinibossTas {
                     desired[0] = true; // VK_LEFT
                 }
                 if self.verbose && self.phase_frames % 20 == 0 {
-                    eprintln!("[WALK f={frame}] pos=({:.1},{:.1}) gnd={} cut={} dwcl_con={:.0}",
-                        player.x, player.y, player.grounded, player.cutscene, dwcl_con);
+                    eprintln!(
+                        "[WALK f={frame}] pos=({:.1},{:.1}) gnd={} cut={} dwcl_con={:.0}",
+                        player.x, player.y, player.grounded, player.cutscene, dwcl_con
+                    );
                 }
                 self.apply_keys(vm, desired);
             }
@@ -497,13 +490,19 @@ fn find_room_index(bytes: &[u8], target: &str) -> Option<i32> {
                 if p_off + 4 > bytes.len() {
                     break;
                 }
-                let room_ptr = u32::from_le_bytes(bytes[p_off..p_off + 4].try_into().ok()?) as usize;
+                let room_ptr =
+                    u32::from_le_bytes(bytes[p_off..p_off + 4].try_into().ok()?) as usize;
                 if room_ptr + 4 > bytes.len() {
                     continue;
                 }
-                let name_ptr = u32::from_le_bytes(bytes[room_ptr..room_ptr + 4].try_into().ok()?) as usize;
+                let name_ptr =
+                    u32::from_le_bytes(bytes[room_ptr..room_ptr + 4].try_into().ok()?) as usize;
                 if name_ptr < bytes.len() {
-                    let end = bytes[name_ptr..].iter().position(|&b| b == 0).map(|d| name_ptr + d).unwrap_or(bytes.len());
+                    let end = bytes[name_ptr..]
+                        .iter()
+                        .position(|&b| b == 0)
+                        .map(|d| name_ptr + d)
+                        .unwrap_or(bytes.len());
                     if let Ok(name) = std::str::from_utf8(&bytes[name_ptr..end]) {
                         if name == target {
                             return Some(idx as i32);
@@ -584,8 +583,7 @@ fn run() -> Result<()> {
     }
 
     let path = data_path.unwrap_or_else(|| PathBuf::from("../ch5/data.win"));
-    let bytes =
-        std::fs::read(&path).map_err(|e| Error::new(format!("{}: {e}", path.display())))?;
+    let bytes = std::fs::read(&path).map_err(|e| Error::new(format!("{}: {e}", path.display())))?;
     let mut vm = Vm::read_game(&bytes)?;
 
     match path
@@ -614,11 +612,22 @@ fn run() -> Result<()> {
     let tas = YellowMinibossTas::new(tas_enabled, verbose);
 
     if headless {
-        run_headless(vm, tas, if test_room { target_room_id } else { None }, max_frames.unwrap_or(1800))
+        run_headless(
+            vm,
+            tas,
+            if test_room { target_room_id } else { None },
+            max_frames.unwrap_or(1800),
+        )
     } else {
         #[cfg(feature = "window")]
         {
-            run_windowed(vm, tas, if test_room { target_room_id } else { None }, volume, max_frames)
+            run_windowed(
+                vm,
+                tas,
+                if test_room { target_room_id } else { None },
+                volume,
+                max_frames,
+            )
         }
         #[cfg(not(feature = "window"))]
         {
@@ -631,8 +640,8 @@ fn run() -> Result<()> {
 }
 
 fn warp_to_target_room(vm: &mut Vm, room_id: Option<i32>) -> Result<()> {
-    let room_id = room_id
-        .ok_or_else(|| Error::new(format!("room {TARGET_ROOM} not found in archive")))?;
+    let room_id =
+        room_id.ok_or_else(|| Error::new(format!("room {TARGET_ROOM} not found in archive")))?;
     // Ensure Susie & Ralsei are in the party and platswap statues are unlocked when warping directly.
     let _ = vm.execute_named("gml_Script_scr_getchar", vec![gmvm::Value::Real(2.0)]);
     let _ = vm.execute_named("gml_Script_scr_getchar", vec![gmvm::Value::Real(3.0)]);
@@ -666,7 +675,6 @@ fn run_headless(
             break;
         }
         if test_room_id.is_some() {
-            
             if !swapped_for_test {
                 // Walk up to obj_platswap_statue at (2780, 1040) and press Z to enter 2D platformer mode.
                 vm.key(VK_UP, frame >= 4 && frame < 35);
@@ -680,7 +688,10 @@ fn run_headless(
             if swapped_for_test && !placed_on_deck {
                 if let Some(p) = read_player(&vm) {
                     placed_on_deck = true;
-                    eprintln!("[TEST f={frame}] Entered 2D platformer mode! obj_plat_player at ({:.1}, {:.1}) gnd={}", p.x, p.y, p.grounded);
+                    eprintln!(
+                        "[TEST f={frame}] Entered 2D platformer mode! obj_plat_player at ({:.1}, {:.1}) gnd={}",
+                        p.x, p.y, p.grounded
+                    );
                 }
             }
             if placed_on_deck && tas.phase == TasPhase::Armed {
@@ -689,13 +700,13 @@ fn run_headless(
                         // Walk left to x~2590, jump up to slash obj_slashpusher at (2580, 960)
                         let go_left = p.x > 2600.0;
                         let go_right = p.x < 2570.0;
-                        let jump = p.grounded && p.x <= 2620.0 && p.x >= 2560.0 || (!p.grounded && p.vspeed < 0.0 && p.y > 820.0);
+                        let jump = p.grounded && p.x <= 2620.0 && p.x >= 2560.0
+                            || (!p.grounded && p.vspeed < 0.0 && p.y > 820.0);
                         let slash = !p.grounded && p.y <= 1040.0 && p.y >= 900.0 && (frame % 6) < 2;
                         vm.key(VK_LEFT, go_left);
                         vm.key(VK_RIGHT, go_right);
                         vm.key(VK_X, jump);
                         vm.key(VK_Z, slash);
-
                     } else {
                         vm.key(VK_LEFT, false);
                         vm.key(VK_RIGHT, false);

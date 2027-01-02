@@ -7,10 +7,10 @@ pub mod export;
 pub mod printer;
 pub mod resolver;
 
+use assets::AssetIndex;
 use gmvm_core::archive::Archive;
 use gmvm_core::program::Program;
 use gmvm_core::{Error, Result};
-use assets::AssetIndex;
 use resolver::ScriptParamHints;
 use std::path::{Path, PathBuf};
 
@@ -108,8 +108,13 @@ pub fn decompile_file(data_path: &Path, options: &DecompileOptions) -> Result<De
                 .ok_or_else(|| Error::new(format!("unknown code entry {code_name}")))?
         };
         let hints = ScriptParamHints::infer_from_program(&program, &assets);
-        let gml =
-            decompile_code_to_string_with_hints(&program, &assets, cid, options.target, Some(&hints))?;
+        let gml = decompile_code_to_string_with_hints(
+            &program,
+            &assets,
+            cid,
+            options.target,
+            Some(&hints),
+        )?;
         print!("{gml}");
         return Ok(DecompileReport {
             total_codes: 1,
@@ -168,8 +173,14 @@ mod tests {
             TargetPlatform::parse("universal").unwrap(),
             TargetPlatform::Universal
         );
-        assert_eq!(TargetPlatform::parse("html5").unwrap(), TargetPlatform::Html5);
-        assert_eq!(TargetPlatform::parse("linux").unwrap(), TargetPlatform::Linux);
+        assert_eq!(
+            TargetPlatform::parse("html5").unwrap(),
+            TargetPlatform::Html5
+        );
+        assert_eq!(
+            TargetPlatform::parse("linux").unwrap(),
+            TargetPlatform::Linux
+        );
         assert!(TargetPlatform::parse("unknown_os").is_err());
     }
 
@@ -267,7 +278,10 @@ mod tests {
         ];
         let out = resolver::resolve_and_transform(stmts, &assets, TargetPlatform::Linux);
         let gml = printer::print_gml(&out);
-        assert!(gml.contains("sprite_index = 0;"), "0 must stay 0, got:\n{gml}");
+        assert!(
+            gml.contains("sprite_index = 0;"),
+            "0 must stay 0, got:\n{gml}"
+        );
         assert!(
             gml.contains("sprite_index = spr_hero;"),
             "1 must resolve to spr_hero, got:\n{gml}"
