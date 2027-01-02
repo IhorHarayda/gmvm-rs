@@ -1274,10 +1274,9 @@ fn play(mut vm: Vm, opts: PlayOptions) -> Result<()> {
     #[cfg(not(feature = "gpu"))]
     let mut gpu: Option<()> = None;
 
-    if gpu.is_some() {
-        #[cfg(feature = "gpu")]
+    #[cfg(feature = "gpu")]
+    if let Some(gpu) = gpu.as_mut() {
         {
-            let gpu = gpu.as_mut().unwrap();
             let use_gpu_draw = std::env::var("GMVM_GPU_DRAW")
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false);
@@ -1981,7 +1980,7 @@ impl Controllers {
     fn update(&mut self, vm: &mut Vm, paused: bool) {
         use sdl2::controller::{Axis, Button};
         self.rumble_tick = self.rumble_tick.wrapping_add(1);
-        let keepalive = self.rumble_tick % 12 == 0;
+        let keepalive = self.rumble_tick.is_multiple_of(12);
         for (slot, device) in self
             .devices
             .iter_mut()

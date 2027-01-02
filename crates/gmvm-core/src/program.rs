@@ -584,15 +584,16 @@ impl Program {
                     };
                     let sym = &self.symbols[sym_id];
                     let scope = instruction_scope(*ins, sym);
-                    if scope == -7 && sym.arg_kind == ArgKind::None {
-                        if !slot_map.contains_key(&sym.name) {
-                            let next = slot_map.len();
-                            if next >= u16::MAX as usize {
-                                overflow = true;
-                                break;
-                            }
-                            slot_map.insert(sym.name.clone(), next as u16);
+                    if scope == -7
+                        && sym.arg_kind == ArgKind::None
+                        && !slot_map.contains_key(&sym.name)
+                    {
+                        let next = slot_map.len();
+                        if next >= u16::MAX as usize {
+                            overflow = true;
+                            break;
                         }
+                        slot_map.insert(sym.name.clone(), next as u16);
                     }
                 }
                 if overflow || slot_map.is_empty() {

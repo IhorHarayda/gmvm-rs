@@ -63,7 +63,7 @@ impl NavSection {
         }
     }
 
-    fn label<'a>(self, s: &'a Strings) -> &'a str {
+    fn label(self, s: &Strings) -> &str {
         match self {
             Self::Library => s.nav_library,
             Self::Tools => s.nav_tools,

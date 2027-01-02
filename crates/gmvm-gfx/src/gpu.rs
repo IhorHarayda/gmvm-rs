@@ -1952,41 +1952,37 @@ impl GpuShaderExecutor {
                         }
                     }
                     TextureRef::Page(p) => {
-                        if !static_cache.contains_key(&tr) {
-                            if let Some(img) = graphics.page_image(p) {
-                                if img.width > 0 && img.height > 0 {
-                                    static_cache.insert(
-                                        tr,
-                                        upload_rgba_texture(
-                                            &self.device,
-                                            &self.queue,
-                                            self.draw_format,
-                                            img.width as u32,
-                                            img.height as u32,
-                                            img.rgba,
-                                        ),
-                                    );
-                                }
-                            }
+                        if let std::collections::hash_map::Entry::Vacant(entry) =
+                            static_cache.entry(tr)
+                            && let Some(img) = graphics.page_image(p)
+                            && img.width > 0
+                            && img.height > 0
+                        {
+                            entry.insert(upload_rgba_texture(
+                                &self.device,
+                                &self.queue,
+                                self.draw_format,
+                                img.width as u32,
+                                img.height as u32,
+                                img.rgba,
+                            ));
                         }
                     }
                     TextureRef::PageItem(ptr) => {
-                        if !static_cache.contains_key(&tr) {
-                            if let Some(img) = graphics.page_item_image(ptr) {
-                                if img.width > 0 && img.height > 0 {
-                                    static_cache.insert(
-                                        tr,
-                                        upload_rgba_texture(
-                                            &self.device,
-                                            &self.queue,
-                                            self.draw_format,
-                                            img.width as u32,
-                                            img.height as u32,
-                                            img.rgba,
-                                        ),
-                                    );
-                                }
-                            }
+                        if let std::collections::hash_map::Entry::Vacant(entry) =
+                            static_cache.entry(tr)
+                            && let Some(img) = graphics.page_item_image(ptr)
+                            && img.width > 0
+                            && img.height > 0
+                        {
+                            entry.insert(upload_rgba_texture(
+                                &self.device,
+                                &self.queue,
+                                self.draw_format,
+                                img.width as u32,
+                                img.height as u32,
+                                img.rgba,
+                            ));
                         }
                     }
                 }

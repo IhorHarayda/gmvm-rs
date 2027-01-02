@@ -145,9 +145,9 @@ impl<'a> Printer<'a> {
                 self.print_block(try_body);
                 if !catch_body.is_empty() || catch_var.is_some() {
                     self.write_indent();
-                    let _ = write!(
+                    let _ = writeln!(
                         self.out,
-                        "catch ({})\n",
+                        "catch ({})",
                         catch_var.as_deref().unwrap_or("_ex")
                     );
                     self.print_block(catch_body);

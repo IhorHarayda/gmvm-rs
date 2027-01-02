@@ -1348,10 +1348,10 @@ impl Vm {
                     }
                 }
             } else {
-                for index in 0..12 {
-                    let count = instance.alarm[index];
+                for (index, slot) in instance.alarm.iter_mut().enumerate() {
+                    let count = *slot;
                     if count >= 0 {
-                        instance.alarm[index] = if count <= 1 { -1 } else { count - 1 };
+                        *slot = if count <= 1 { -1 } else { count - 1 };
                         if count == 0 || count == 1 {
                             to_fire.push((id, index as u32, obj));
                         }
@@ -2213,7 +2213,11 @@ impl Vm {
         }
         let count = if raw_count < 0 {
             let denom = raw_count.unsigned_abs();
-            if self.rng.next() % denom == 0 { 1 } else { 0 }
+            if self.rng.next().is_multiple_of(denom) {
+                1
+            } else {
+                0
+            }
         } else {
             raw_count.min(2048) as usize
         };
@@ -2347,7 +2351,11 @@ impl Vm {
         };
         let count = if raw_count < 0 {
             let denom = raw_count.unsigned_abs();
-            if self.rng.next() % denom == 0 { 1 } else { 0 }
+            if self.rng.next().is_multiple_of(denom) {
+                1
+            } else {
+                0
+            }
         } else {
             raw_count.min(2048) as usize
         };

@@ -233,9 +233,8 @@ pub fn sha1_hex(data: &[u8]) -> String {
 
     for chunk in msg.chunks_exact(64) {
         let mut w = [0u32; 80];
-        for i in 0..16 {
-            let o = i * 4;
-            w[i] = u32::from_be_bytes([chunk[o], chunk[o + 1], chunk[o + 2], chunk[o + 3]]);
+        for (slot, word) in w[..16].iter_mut().zip(chunk.chunks_exact(4)) {
+            *slot = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
         }
         for i in 16..80 {
             w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
@@ -298,7 +297,7 @@ pub fn hex_upper(bytes: &[u8]) -> String {
 
 pub fn hex_decode(text: &str) -> Option<Vec<u8>> {
     let bytes = text.as_bytes();
-    if bytes.len() % 2 != 0 {
+    if !bytes.len().is_multiple_of(2) {
         return None;
     }
     let nibble = |b: u8| -> Option<u8> {

@@ -457,6 +457,7 @@ fn hsv_to_rgb_f32(c: [f32; 3]) -> [f32; 3] {
     ]
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_pal_swapper_entries(
     pal: ImageView<'_>,
     u0: f64,
@@ -3224,6 +3225,7 @@ impl PreparedShader<'_> {
                 let Some(img) = base_img else {
                     return Some(mul_rgba(base, tint));
                 };
+                #[allow(clippy::approx_constant)]
                 let shift = ((world_pos[1] / 80.0 + *time) * 6.2831).cos()
                     * (8.0 / 1280.0)
                     * (1.0 - atlas_uv[1]);
@@ -3277,7 +3279,7 @@ impl PreparedShader<'_> {
                 if *fading {
                     let fade_start = rad[1] / 3.0;
                     let denom = (rad[1] - fade_start).max(1e-6);
-                    a *= (1.0 - (rad[0] - fade_start) / denom).min(1.0).max(0.0);
+                    a *= (1.0 - (rad[0] - fade_start) / denom).clamp(0.0, 1.0);
                 }
                 Some([tint[0], tint[1], tint[2], float_to_u8(a)])
             }
@@ -3330,14 +3332,14 @@ impl PreparedShader<'_> {
                         acc[c] += s[c] * mul;
                     }
                     let r = acc[0];
-                    for c in 0..4 {
-                        acc[c] *= r;
+                    for v in &mut acc {
+                        *v *= r;
                     }
                 }
                 let fade = (4.0 - atlas_uv[1] * 3.0) as f32;
                 let ta = f32::from(tint[3]) / 255.0;
-                for c in 0..4 {
-                    acc[c] = acc[c] * acc[c] * 1.3 * fade;
+                for v in &mut acc {
+                    *v = *v * *v * 1.3 * fade;
                 }
                 Some([
                     f32_to_u8(acc[0] * (f32::from(tint[0]) / 255.0) * ta),
@@ -3710,7 +3712,7 @@ impl PreparedShader<'_> {
                         linear,
                         true,
                     );
-                    for (idx, mult) in [0.0, 1.0, 2.0, 4.0, 6.0].into_iter().enumerate() {
+                    for mult in [0.0, 1.0, 2.0, 4.0, 6.0] {
                         let nxt = sample_uv_f32(
                             img,
                             (*rotation + uoff + tx * mult).rem_euclid(1.0),
@@ -3718,13 +3720,7 @@ impl PreparedShader<'_> {
                             linear,
                             true,
                         );
-                        let m = if *face == 1 {
-                            nxt[3]
-                        } else if idx == 0 {
-                            cur[3]
-                        } else {
-                            cur[3]
-                        };
+                        let m = if *face == 1 { nxt[3] } else { cur[3] };
                         let inv = 1.0 - m;
                         for c in 0..4 {
                             cur[c] = cur[c] * inv + nxt[c] * m;

@@ -226,6 +226,7 @@ unsafe impl Sync for SendMutPixels {}
 
 impl SendMutPixels {
     #[inline(always)]
+    #[allow(clippy::mut_from_ref)]
     pub(super) unsafe fn row_slice_mut(&self, offset: usize, len: usize) -> &mut [u8] {
         debug_assert!(offset + len <= self.len);
         unsafe { std::slice::from_raw_parts_mut(self.ptr.add(offset), len) }
@@ -233,6 +234,7 @@ impl SendMutPixels {
 }
 
 #[inline(always)]
+#[allow(clippy::too_many_arguments)]
 pub(super) fn lookup_lut_u32(
     key: u32,
     lut_rgba: &[u8],

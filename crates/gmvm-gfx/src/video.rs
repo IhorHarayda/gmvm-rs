@@ -648,13 +648,12 @@ fn probe_video(path: &Path) -> Option<(u32, u32, f64, f64)> {
                         }
                     }
                 }
-                "duration" => {
-                    if duration_sec <= 0.0 {
-                        if let Ok(d) = v.trim().parse::<f64>() {
-                            if d.is_finite() && d > 0.0 {
-                                duration_sec = d;
-                            }
-                        }
+                "duration" if duration_sec <= 0.0 => {
+                    if let Ok(d) = v.trim().parse::<f64>()
+                        && d.is_finite()
+                        && d > 0.0
+                    {
+                        duration_sec = d;
                     }
                 }
                 _ => {}

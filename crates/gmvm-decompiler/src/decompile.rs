@@ -533,19 +533,19 @@ impl<'a> DecompilerCtx<'a> {
         // Exclude repeat-loop endings (which have `Sub; Dup; Conv; BranchTrue(pc)`).
         for idx in (pc + 1..hi).rev() {
             let ins = self.insns[idx];
-            if matches!(ins.opcode, Opcode::BranchFalse | Opcode::BranchTrue) {
-                if self.local_target(&ins) == Some(pc) {
-                    // Check if this is actually a repeat-loop backedge
-                    if ins.opcode == Opcode::BranchTrue
-                        && idx >= 3
-                        && self.insns[idx - 1].opcode == Opcode::Conv
-                        && self.insns[idx - 2].opcode == Opcode::Dup
-                        && self.insns[idx - 3].opcode == Opcode::Sub
-                    {
-                        continue;
-                    }
-                    return Some(idx);
+            if matches!(ins.opcode, Opcode::BranchFalse | Opcode::BranchTrue)
+                && self.local_target(&ins) == Some(pc)
+            {
+                // Check if this is actually a repeat-loop backedge
+                if ins.opcode == Opcode::BranchTrue
+                    && idx >= 3
+                    && self.insns[idx - 1].opcode == Opcode::Conv
+                    && self.insns[idx - 2].opcode == Opcode::Dup
+                    && self.insns[idx - 3].opcode == Opcode::Sub
+                {
+                    continue;
                 }
+                return Some(idx);
             }
         }
         None
@@ -736,8 +736,8 @@ impl<'a> DecompilerCtx<'a> {
         }
         if discard_pc.is_none() {
             // Fallback: scan forward from max_target for the first Discard
-            for k in max_target..hi {
-                if self.insns[k].opcode == Opcode::Discard {
+            for (k, ins) in self.insns.iter().enumerate().take(hi).skip(max_target) {
+                if ins.opcode == Opcode::Discard {
                     discard_pc = Some(k);
                     break;
                 }
@@ -890,12 +890,12 @@ impl<'a> DecompilerCtx<'a> {
             _ => return Ok(None),
         };
         // Quick guard: neither arm should contain stores, returns, exits, or loops
-        for k in (pc + 1)..join_pc {
+        for (k, ins) in self.insns.iter().enumerate().take(join_pc).skip(pc + 1) {
             if k == else_pc - 1 {
                 continue;
             }
             if matches!(
-                self.insns[k].opcode,
+                ins.opcode,
                 Opcode::Store | Opcode::Return | Opcode::Exit | Opcode::WithEnter
             ) {
                 return Ok(None);
@@ -2256,10 +2256,8 @@ fn collect_local_names_in_stmt(s: &Stmt, out: &mut BTreeSet<String>) {
         Stmt::Switch { expr, cases } => {
             collect_local_names_in_expr(expr, out);
             for c in cases {
-                for l in &c.labels {
-                    if let Some(e) = l {
-                        collect_local_names_in_expr(e, out);
-                    }
+                for e in c.labels.iter().flatten() {
+                    collect_local_names_in_expr(e, out);
                 }
                 for st in &c.body {
                     collect_local_names_in_stmt(st, out);

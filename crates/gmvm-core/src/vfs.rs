@@ -70,10 +70,8 @@ mod imp {
 
     pub fn read_dir_names(path: impl AsRef<Path>) -> io::Result<Vec<String>> {
         let mut names = Vec::new();
-        for entry in std::fs::read_dir(path)? {
-            if let Ok(entry) = entry {
-                names.push(entry.file_name().to_string_lossy().into_owned());
-            }
+        for entry in std::fs::read_dir(path)?.flatten() {
+            names.push(entry.file_name().to_string_lossy().into_owned());
         }
         Ok(names)
     }

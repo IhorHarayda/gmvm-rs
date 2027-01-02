@@ -1167,8 +1167,7 @@ impl Graphics {
             return Ok(());
         };
         if let Some(ns) = sprite.nineslice.as_ref().filter(|ns| ns.enabled) {
-            if style.scale[0] != 1.0 || style.scale[1] != 1.0 || ns.tilemode.iter().any(|&m| m == 4)
-            {
+            if style.scale[0] != 1.0 || style.scale[1] != 1.0 || ns.tilemode.contains(&4) {
                 return self.draw_nineslice_shaded(
                     canvas,
                     sprite,

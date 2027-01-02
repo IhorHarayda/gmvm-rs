@@ -106,7 +106,7 @@ pub fn report() -> String {
             let st = s.borrow();
             let frames = st.frames.max(1) as f64;
             let mut rows: Vec<(&String, &Entry)> = st.buckets.iter().collect();
-            rows.sort_by(|a, b| b.1.ns.cmp(&a.1.ns));
+            rows.sort_by_key(|row| std::cmp::Reverse(row.1.ns));
             let mut out = format!("=== PROFILE ({} frames) ===\n", st.frames);
             for (name, e) in rows.into_iter().take(45) {
                 let total_ms = e.ns as f64 / 1e6;

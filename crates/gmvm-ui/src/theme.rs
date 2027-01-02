@@ -385,8 +385,10 @@ pub fn apply_m3_theme(ctx: &Context, preset: ThemePreset) {
     visuals.widgets.open.fg_stroke = Stroke::new(1.0_f32, M3Colors::on_surface());
     visuals.widgets.open.corner_radius = CornerRadius::same(12);
 
-    let mut style = Style::default();
-    style.visuals = visuals;
+    let mut style = Style {
+        visuals,
+        ..Style::default()
+    };
     style.spacing.item_spacing = Vec2::new(10.0, 10.0);
     style.spacing.button_padding = Vec2::new(16.0, 9.0);
     style.spacing.window_margin = Margin::same(16);

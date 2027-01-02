@@ -27,8 +27,8 @@ fn det_guid(key: &str) -> String {
     }
     let a = (h1 >> 32) as u32;
     let b = ((h1 >> 16) & 0xffff) as u16;
-    let c = (((h1 & 0x0fff) as u16) | 0x4000) as u16;
-    let d = (((h2 >> 48) as u16 & 0x3fff) | 0x8000) as u16;
+    let c = ((h1 & 0x0fff) as u16) | 0x4000;
+    let d = ((h2 >> 48) as u16 & 0x3fff) | 0x8000;
     let e = h2 & 0x0000_ffff_ffff_ffff;
     format!("{a:08x}-{b:04x}-{c:04x}-{d:04x}-{e:012x}")
 }

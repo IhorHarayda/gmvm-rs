@@ -105,6 +105,7 @@ pub(super) fn mul_matrix(left: [f64; 16], right: [f64; 16]) -> [f64; 16] {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_lookat_9(
     fx: f64,
     fy: f64,
@@ -119,6 +120,7 @@ pub(super) fn build_lookat_9(
     build_lookat([fx, fy, fz], [tx, ty, tz], [ux, uy, uz])
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_trs_9(
     tx: f64,
     ty: f64,

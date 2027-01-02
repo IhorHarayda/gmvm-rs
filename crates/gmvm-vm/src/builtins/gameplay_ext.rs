@@ -2900,7 +2900,8 @@ impl Vm {
                 let (hrep, vrep) = (num(7), num(8));
                 let c = self.world.color.rgba(self.world.alpha);
                 let mut verts = Vec::with_capacity(36);
-                let faces: [([f64; 3], [f64; 3], [f64; 3], [f64; 3], [f64; 3]); 6] = [
+                type CubeFace = ([f64; 3], [f64; 3], [f64; 3], [f64; 3], [f64; 3]);
+                let faces: [CubeFace; 6] = [
                     (
                         [x1, y1, z2],
                         [x2, y1, z2],

@@ -356,7 +356,7 @@ pub fn decode_pe_icon(pe: &[u8]) -> Option<Canvas> {
             }
         }
     }
-    group_icon_ids.sort_by(|a, b| b.0.cmp(&a.0));
+    group_icon_ids.sort_by_key(|item| std::cmp::Reverse(item.0));
     for (_, iid) in group_icon_ids {
         let Some(&blob) = icon_blobs.get(&iid) else {
             continue;
@@ -369,7 +369,7 @@ pub fn decode_pe_icon(pe: &[u8]) -> Option<Canvas> {
 }
 
 fn decode_ico_blob(blob: &[u8]) -> Option<Canvas> {
-    if blob.starts_with(&PNG_SIGNATURE) {
+    if blob.starts_with(PNG_SIGNATURE) {
         let img = decode_texture(blob).ok()?;
         let mut canvas = Canvas::new(img.width as u32, img.height as u32).ok()?;
         canvas.pixels_mut().copy_from_slice(&img.rgba);

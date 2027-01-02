@@ -447,7 +447,7 @@ impl Vm {
         let arg_base = self.arg_stack.len();
         let arg_len = arguments.len();
         if arg_len > 0 {
-            self.arg_stack.extend(arguments.drain(..));
+            self.arg_stack.append(&mut arguments);
         }
         self.recycle_vec(arguments);
 
@@ -710,9 +710,7 @@ impl Vm {
                             }
                             _ => {
                                 let name = self.program.symbols[sym_id].name.clone();
-                                let res =
-                                    self.call_builtin(&name, &frame.context, arguments, depth + 1)?;
-                                res
+                                self.call_builtin(&name, &frame.context, arguments, depth + 1)?
                             }
                         }
                     }

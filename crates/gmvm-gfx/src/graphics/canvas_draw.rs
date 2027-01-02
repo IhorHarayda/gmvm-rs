@@ -1152,7 +1152,7 @@ impl Canvas {
                 let [wx, wy] = self.projection.to_world([fx, fy]);
                 if (l..r).contains(&wx) && (t..bot).contains(&wy) {
                     let base_alpha_test = raster.alpha_test && shader.alpha_tests_base();
-                    if !(base_alpha_test && 255 <= raster.alpha_ref) {
+                    if !(base_alpha_test && raster.alpha_ref == 255) {
                         if let Some(out) = shader.shade_pixel(ShadeInput {
                             base: [255, 255, 255, 255],
                             tint: rgba,
@@ -1703,12 +1703,10 @@ impl Canvas {
                     self.draw_prim_triangle_shaded(ordered, texture, shader);
                 }
             }
-            6 => {
-                if vertices.len() >= 3 {
-                    let first = vertices[0];
-                    for pair in vertices[1..].windows(2) {
-                        self.draw_prim_triangle_shaded([first, pair[0], pair[1]], texture, shader);
-                    }
+            6 if vertices.len() >= 3 => {
+                let first = vertices[0];
+                for pair in vertices[1..].windows(2) {
+                    self.draw_prim_triangle_shaded([first, pair[0], pair[1]], texture, shader);
                 }
             }
             _ => {}

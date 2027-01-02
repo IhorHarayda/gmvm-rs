@@ -613,8 +613,8 @@ fn preprocess_glsl(src: &str) -> String {
 
     for raw_line in stripped.lines() {
         let line = raw_line.trim();
-        if line.starts_with('#') {
-            let rest = line[1..].trim();
+        if let Some(after_hash) = line.strip_prefix('#') {
+            let rest = after_hash.trim();
             if let Some(after) = rest.strip_prefix("ifdef ") {
                 let sym = after.trim();
                 let cond = defines.contains_key(sym);

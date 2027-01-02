@@ -41,7 +41,7 @@ impl World {
 
     pub(crate) fn add_active_counts(&mut self, object: i32) {
         self.active_count += 1;
-        if let Some(obj_usize) = usize::try_from(object).ok() {
+        if let Ok(obj_usize) = usize::try_from(object) {
             if obj_usize < self.object_counts.len() {
                 self.object_counts[obj_usize] = self.object_counts[obj_usize].saturating_add(1);
                 if let Some(obj) = self.assets.objects.get(obj_usize) {
@@ -57,7 +57,7 @@ impl World {
 
     pub(crate) fn sub_active_counts(&mut self, object: i32) {
         self.active_count = self.active_count.saturating_sub(1);
-        if let Some(obj_usize) = usize::try_from(object).ok() {
+        if let Ok(obj_usize) = usize::try_from(object) {
             if obj_usize < self.object_counts.len() {
                 self.object_counts[obj_usize] = self.object_counts[obj_usize].saturating_sub(1);
                 if let Some(obj) = self.assets.objects.get(obj_usize) {

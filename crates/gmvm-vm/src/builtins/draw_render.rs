@@ -753,7 +753,7 @@ impl Vm {
             "gpu_set_blendmode_ext"
             | "gpu_set_blendmode_ext_sepalpha"
             | "draw_set_blend_mode_ext" => {
-                let factors = raster_arguments::<4>(&args).map(|v| v.id().clamp(1, 11) as u8);
+                let factors = raster_arguments::<4>(args).map(|v| v.id().clamp(1, 11) as u8);
                 self.world.render.raster.factors = if name.ends_with("sepalpha") {
                     factors
                 } else {
@@ -775,7 +775,7 @@ impl Vm {
                 )
             }
             "gpu_set_blendequation" | "gpu_set_blendequation_sepalpha" => {
-                let values = raster_arguments::<2>(&args).map(|v| v.id().clamp(1, 5) as u8);
+                let values = raster_arguments::<2>(args).map(|v| v.id().clamp(1, 5) as u8);
                 let first = values[0];
                 let second = if name.ends_with("sepalpha") {
                     values[1]
@@ -797,7 +797,7 @@ impl Vm {
             ),
             "gpu_set_colorwriteenable" | "gpu_set_colourwriteenable" => {
                 self.world.render.raster.color_mask =
-                    raster_arguments::<4>(&args).map(|v| v.truth());
+                    raster_arguments::<4>(args).map(|v| v.truth());
                 Undefined
             }
             "gpu_get_colorwriteenable" | "gpu_get_colourwriteenable" => Value::array(
@@ -820,7 +820,7 @@ impl Vm {
             }
             "gpu_get_alphatestref" => Int(i32::from(self.world.render.raster.alpha_ref)),
             "gpu_set_fog" | "d3d_set_fog" => {
-                let [enabled, color, start, end] = raster_arguments::<4>(&args);
+                let [enabled, color, start, end] = raster_arguments::<4>(args);
                 self.world.render.fog = Some(Fog {
                     enabled: enabled.truth(),
                     color: Color(color.id() as u32),
@@ -986,7 +986,7 @@ impl Vm {
                     if matches {
                         target_layer_id = Some(layer.id);
                         if let LayerData::Instances(instances) = &mut layer.data {
-                            target_ids.extend(instances.drain(..));
+                            target_ids.append(instances);
                         }
                         break;
                     }

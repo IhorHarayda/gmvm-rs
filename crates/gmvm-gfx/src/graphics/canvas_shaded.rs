@@ -238,6 +238,7 @@ impl Canvas {
                                 let sc_zero = [sc[0], sc[1], sc[2], 0];
 
                                 #[inline(always)]
+                                #[allow(clippy::too_many_arguments)]
                                 fn apply_shadow_px(
                                     d: &mut [u8],
                                     s3: u8,
@@ -980,6 +981,7 @@ impl Canvas {
                                 let mut cache_val = [[0u8; 3]; 256];
 
                                 #[inline(always)]
+                                #[allow(clippy::too_many_arguments)]
                                 fn lookup_pm(
                                     r: u8,
                                     g: u8,
@@ -2974,7 +2976,7 @@ impl Canvas {
                                 let taps = (*end - *start + 1) as u32;
                                 let taps_usize = taps as usize;
                                 let q = u64::from(taps) * 2;
-                                let recip_m = ((1u64 << 32) + q - 1) / q;
+                                let recip_m = (1u64 << 32).div_ceil(q);
                                 let [br, bg, bb] = [
                                     u32::from(blend[0]),
                                     u32::from(blend[1]),

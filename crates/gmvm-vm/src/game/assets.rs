@@ -448,7 +448,7 @@ pub(super) fn precompute_object_tables(
     let count = objects.len();
     let parents: Vec<i32> = objects.iter().map(|o| o.parent).collect();
     // Build ancestor chains
-    for idx in 0..count {
+    for (idx, obj) in objects.iter_mut().enumerate().take(count) {
         let mut chain = Vec::with_capacity(4);
         let mut cur = idx as i32;
         for _ in 0..count {
@@ -461,15 +461,14 @@ pub(super) fn precompute_object_tables(
             chain.push(cur);
             cur = parents[cur as usize];
         }
-        objects[idx].ancestors = chain;
+        obj.ancestors = chain;
     }
     // Build flattened resolved_events, collision_targets, and event_objects
-    let mut all_resolved: Vec<FxHashMap<(u32, u32), (usize, Arc<[usize]>)>> =
-        Vec::with_capacity(count);
+    let mut all_resolved: Vec<ResolvedEventMap> = Vec::with_capacity(count);
     let mut event_objects: FxHashMap<(u32, u32), Vec<usize>> = FxHashMap::default();
     let mut any_collision = false;
     for idx in 0..count {
-        let mut resolved: FxHashMap<(u32, u32), (usize, Arc<[usize]>)> = FxHashMap::default();
+        let mut resolved: ResolvedEventMap = FxHashMap::default();
         // Walk from furthest ancestor down to self so child overrides parent
         for &anc in objects[idx].ancestors.iter().rev() {
             let anc_usize = anc as usize;

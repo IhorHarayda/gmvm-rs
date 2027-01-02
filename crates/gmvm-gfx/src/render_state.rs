@@ -361,7 +361,7 @@ impl RenderState {
         self.texture_handles
             .get(&id)
             .copied()
-            .or_else(|| Some(TextureRef::Page(id as usize)))
+            .or(Some(TextureRef::Page(id as usize)))
     }
 
     pub fn get_or_create_uniform(&mut self, shader: i32, name: &str) -> i32 {
@@ -569,8 +569,7 @@ impl RenderState {
                         .map(|c| (current_id, c as *mut Canvas));
                 }
             }
-            let _ = self
-                .resize_surface(current_id, width as i32, height as i32)
+            self.resize_surface(current_id, width as i32, height as i32)
                 .ok()?;
             return self
                 .surfaces

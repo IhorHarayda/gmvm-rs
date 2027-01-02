@@ -394,6 +394,7 @@ impl Canvas {
                         && ((px_start_fp >> 16) - (count as i64 - 1)) >= sx_min;
 
                     #[inline(always)]
+                    #[allow(clippy::too_many_arguments)]
                     fn apply_fog_px(
                         d: &mut [u8],
                         s3: u8,
@@ -551,6 +552,7 @@ impl Canvas {
                         && (px_start_fp >> 16) >= sx_min
                         && ((px_start_fp >> 16) + count as i64 - 1) <= sx_max;
                     #[inline(always)]
+                    #[allow(clippy::too_many_arguments)]
                     fn sub_px_full(
                         d: &mut [u8],
                         s: &[u8],
@@ -743,6 +745,7 @@ impl Canvas {
                         && (px_start_fp >> 16) >= sx_min
                         && (((px_start_fp + (count as i64 - 1) * 32768) >> 16) <= sx_max);
                     #[inline(always)]
+                    #[allow(clippy::too_many_arguments)]
                     fn apply_sepalpha_cone_px(
                         d: &mut [u8],
                         s: &[u8],
@@ -1063,6 +1066,7 @@ impl Canvas {
                     let alpha_test = self.raster.alpha_test;
                     let alpha_ref = self.raster.alpha_ref;
                     #[inline(always)]
+                    #[allow(clippy::too_many_arguments)]
                     fn apply_dest_alpha_px(
                         d: &mut [u8],
                         s: &[u8],
@@ -1677,6 +1681,7 @@ impl Canvas {
                         0
                     };
                     #[inline(always)]
+                    #[allow(clippy::too_many_arguments)]
                     fn blit_one_px(
                         d: &mut [u8],
                         s: &[u8],

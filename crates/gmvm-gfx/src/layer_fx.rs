@@ -39,16 +39,14 @@ fn get_vec4(fx: &Value, key: &str, default: [f32; 4]) -> [f32; 4] {
 }
 
 fn get_vec2(fx: &Value, key: &str, default: [f32; 2]) -> [f32; 2] {
-    if let Value::Struct(s) = fx {
-        if let Some(v) = s.borrow().get(key) {
-            if let Value::Array(arr) = v {
-                let a = arr.borrow();
-                return [
-                    a.first().map(Value::real).unwrap_or(f64::from(default[0])) as f32,
-                    a.get(1).map(Value::real).unwrap_or(f64::from(default[1])) as f32,
-                ];
-            }
-        }
+    if let Value::Struct(s) = fx
+        && let Some(Value::Array(arr)) = s.borrow().get(key)
+    {
+        let a = arr.borrow();
+        return [
+            a.first().map(Value::real).unwrap_or(f64::from(default[0])) as f32,
+            a.get(1).map(Value::real).unwrap_or(f64::from(default[1])) as f32,
+        ];
     }
     default
 }

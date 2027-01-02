@@ -29,6 +29,8 @@ pub(crate) use world::make_audio_effect_struct;
 
 const MAX_INSTANCES: usize = 100_000;
 
+pub type ResolvedEventMap = FxHashMap<(u32, u32), (usize, Arc<[usize]>)>;
+
 #[derive(Debug)]
 pub struct Object {
     pub name: Arc<str>,
@@ -41,7 +43,7 @@ pub struct Object {
     pub persistent: bool,
     pub events: FxHashMap<(u32, u32), Vec<usize>>,
     pub ancestors: Vec<i32>,
-    pub resolved_events: FxHashMap<(u32, u32), (usize, Arc<[usize]>)>,
+    pub resolved_events: ResolvedEventMap,
     pub collision_targets: Vec<u32>,
     pub has_draw_event: bool,
 }

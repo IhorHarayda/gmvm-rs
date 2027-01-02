@@ -305,10 +305,8 @@ impl<'a> InferCtx<'a> {
             Stmt::Switch { expr, cases } => {
                 self.scan_expr(expr);
                 for c in cases {
-                    for l in &c.labels {
-                        if let Some(le) = l {
-                            self.scan_expr(le);
-                        }
+                    for le in c.labels.iter().flatten() {
+                        self.scan_expr(le);
                     }
                     self.scan_stmts(&c.body);
                 }
@@ -548,21 +546,22 @@ impl<'a> ResolverPass<'a> {
                         );
                     }
                     // LTS 2026 rewrite: `object_set_persistent(id, val)` -> `persistent = val`
-                    if name == "object_set_persistent" && args.len() == 2 {
-                        if matches!(
+                    if name == "object_set_persistent"
+                        && args.len() == 2
+                        && matches!(
                             &args[0],
                             Expr::Var(VarRef::Simple { name: n, .. }) if n == "id"
-                        ) {
-                            let val = self.transform_expr(args[1].clone(), None, false);
-                            return Stmt::Assign {
-                                target: VarRef::Simple {
-                                    scope: Scope::Implicit,
-                                    name: "persistent".into(),
-                                },
-                                op: AssignOp::Assign,
-                                value: val,
-                            };
-                        }
+                        )
+                    {
+                        let val = self.transform_expr(args[1].clone(), None, false);
+                        return Stmt::Assign {
+                            target: VarRef::Simple {
+                                scope: Scope::Implicit,
+                                name: "persistent".into(),
+                            },
+                            op: AssignOp::Assign,
+                            value: val,
+                        };
                     }
                     // LTS 2026 rewrite: guard `sprite_delete(s)` with `if (sprite_exists(s))`
                     if name == "sprite_delete" && args.len() == 1 {

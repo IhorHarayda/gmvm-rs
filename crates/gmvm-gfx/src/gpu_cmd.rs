@@ -94,6 +94,7 @@ pub struct GpuDrawBatch {
 }
 
 #[derive(Clone, Debug)]
+#[allow(clippy::large_enum_variant)]
 pub enum GpuCommand {
     Clear {
         target_surface: i32,
