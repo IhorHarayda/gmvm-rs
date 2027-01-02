@@ -35,7 +35,7 @@ enum OverlayTab {
 
 pub struct OverlayApp {
     pub(crate) info: OverlayLaunchInfo,
-    settings: UiSettings,
+    pub(crate) settings: UiSettings,
     motion: SheetMotion,
     tab_anim: TabTransition,
     tab: OverlayTab,

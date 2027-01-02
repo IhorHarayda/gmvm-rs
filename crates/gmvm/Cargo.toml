@@ -1,0 +1,26 @@
+[package]
+name = "gmvm"
+version = "27.2.0"
+edition = "2024"
+rust-version = "1.87"
+description = "A Rust runtime for GameMaker VM game archives"
+license = "GPL-3.0-or-later"
+
+[features]
+default = []
+gpu = ["gmvm-gfx/gpu", "gmvm-vm/gpu", "dep:wgpu", "dep:pollster"]
+window = ["dep:sdl2", "gpu"]
+
+[dependencies]
+gmvm-core = { path = "../gmvm-core" }
+gmvm-shader = { path = "../gmvm-shader" }
+gmvm-audio = { path = "../gmvm-audio" }
+gmvm-gfx = { path = "../gmvm-gfx" }
+gmvm-vm = { path = "../gmvm-vm" }
+wgpu = { version = "30.0.2", optional = true }
+pollster = { version = "0.4", optional = true }
+sdl2 = { version = "0.38.0", optional = true, features = ["raw-window-handle"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+gmvm-decompiler = { path = "../gmvm-decompiler" }
+gmvm-tools = { path = "../gmvm-tools" }

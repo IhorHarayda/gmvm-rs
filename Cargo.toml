@@ -1,6 +1,6 @@
 [workspace]
 members = [
-    ".",
+    "crates/gmvm",
     "crates/gmvm-core",
     "crates/gmvm-shader",
     "crates/gmvm-audio",
@@ -13,37 +13,10 @@ members = [
     "crates/gmvm-web",
 ]
 default-members = [
-    ".",
+    "crates/gmvm",
     "crates/gmvm-cli",
 ]
 resolver = "2"
-
-[package]
-name = "gmvm"
-version = "27.2.0"
-edition = "2024"
-rust-version = "1.87"
-description = "A Rust runtime for GameMaker VM game archives"
-license = "GPL-3.0-or-later"
-
-[features]
-default = []
-gpu = ["gmvm-gfx/gpu", "gmvm-vm/gpu", "dep:wgpu", "dep:pollster"]
-window = ["dep:sdl2", "gpu"]
-
-[dependencies]
-gmvm-core = { path = "crates/gmvm-core" }
-gmvm-shader = { path = "crates/gmvm-shader" }
-gmvm-audio = { path = "crates/gmvm-audio" }
-gmvm-gfx = { path = "crates/gmvm-gfx" }
-gmvm-vm = { path = "crates/gmvm-vm" }
-wgpu = { version = "30.0.2", optional = true }
-pollster = { version = "0.4", optional = true }
-sdl2 = { version = "0.38.0", optional = true, features = ["raw-window-handle"] }
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-gmvm-decompiler = { path = "crates/gmvm-decompiler" }
-gmvm-tools = { path = "crates/gmvm-tools" }
 
 [profile.release]
 opt-level = 3

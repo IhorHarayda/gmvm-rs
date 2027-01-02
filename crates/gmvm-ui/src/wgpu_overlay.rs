@@ -109,6 +109,8 @@ pub struct InGameOverlay {
     modifiers: Modifiers,
     start: Instant,
     pending_copy: Option<String>,
+    last_live_settings: Option<(u32, bool, u32)>,
+    pending_live_settings: Option<(f32, bool, u32)>,
 
     pipeline: wgpu::RenderPipeline,
     uniform_buf: wgpu::Buffer,
@@ -274,6 +276,8 @@ impl InGameOverlay {
             modifiers: Modifiers::NONE,
             start: Instant::now(),
             pending_copy: None,
+            last_live_settings: None,
+            pending_live_settings: None,
             pipeline,
             uniform_buf,
             uniform_bg,
@@ -294,10 +298,16 @@ impl InGameOverlay {
             app.request_close();
         } else {
             self.raw_input.events.clear();
-            self.app = Some(OverlayApp::new(OverlayLaunchInfo {
+            let app = OverlayApp::new(OverlayLaunchInfo {
                 game_title: game_title.to_string(),
                 room_name: room_name.to_string(),
-            }));
+            });
+            self.last_live_settings = Some((
+                app.settings.volume.to_bits(),
+                app.settings.fullscreen,
+                app.settings.scale,
+            ));
+            self.app = Some(app);
         }
     }
 
@@ -310,6 +320,11 @@ impl InGameOverlay {
 
     pub fn take_clipboard_copy(&mut self) -> Option<String> {
         self.pending_copy.take()
+    }
+
+    /// Returns `(volume, fullscreen, scale)` whenever changed live inside the F1 overlay.
+    pub fn take_live_settings(&mut self) -> Option<(f32, bool, u32)> {
+        self.pending_live_settings.take()
     }
 
     pub fn push_mouse_move(&mut self, x: f32, y: f32) {
@@ -395,6 +410,18 @@ impl InGameOverlay {
                 app.update_ui(ctx);
             }
         });
+        if let Some(app) = self.app.as_ref() {
+            let cur = (
+                app.settings.volume.to_bits(),
+                app.settings.fullscreen,
+                app.settings.scale,
+            );
+            if self.last_live_settings != Some(cur) {
+                self.last_live_settings = Some(cur);
+                self.pending_live_settings =
+                    Some((app.settings.volume, app.settings.fullscreen, app.settings.scale));
+            }
+        }
 
         for cmd in &full_output.platform_output.commands {
             if let egui::OutputCommand::CopyText(text) = cmd {

@@ -1282,6 +1282,7 @@ fn play(mut vm: Vm, opts: PlayOptions) -> Result<()> {
             #[cfg(feature = "ui")]
             let mut text_input_active = false;
 
+            let mut live_scale = opts.scale;
             let mut last_gpu_gen = vm.game_generation();
             let mut next_vm_tick = Instant::now();
             let mut next_present = Instant::now();
@@ -1308,6 +1309,16 @@ fn play(mut vm: Vm, opts: PlayOptions) -> Result<()> {
                     }
                     if in_game_overlay.is_open() {
                         in_game_overlay.update_session_info(vm.window_caption(), vm.room_name());
+                    }
+                    if let Some((vol, fs, new_scale)) = in_game_overlay.take_live_settings() {
+                        session.saved_volume = vol;
+                        if !session.muted {
+                            session
+                                .master_volume
+                                .store(vol.to_bits(), std::sync::atomic::Ordering::Relaxed);
+                        }
+                        session.user_fullscreen = Some(fs);
+                        live_scale = (new_scale > 0).then_some(new_scale);
                     }
                 }
                 let frame_dims = vm
@@ -1357,6 +1368,7 @@ fn play(mut vm: Vm, opts: PlayOptions) -> Result<()> {
                                         in_game_overlay
                                             .toggle(vm.window_caption(), vm.room_name());
                                         vm.clear_input();
+                                        vm.stop_gamepad_vibration();
                                         continue;
                                     }
                                     if !overlay_open {
@@ -1480,8 +1492,12 @@ fn play(mut vm: Vm, opts: PlayOptions) -> Result<()> {
                         _ => {}
                     }
                 }
+                #[cfg(feature = "ui")]
+                let overlay_for_pad = in_game_overlay.is_open();
+                #[cfg(not(feature = "ui"))]
+                let overlay_for_pad = false;
                 if let Some(controller) = pads.as_mut() {
-                    controller.update(&mut vm, session.paused);
+                    controller.update(&mut vm, session.paused || overlay_for_pad);
                 }
                 #[cfg(feature = "ui")]
                 let overlay_active = in_game_overlay.is_open();
@@ -1525,7 +1541,7 @@ fn play(mut vm: Vm, opts: PlayOptions) -> Result<()> {
                 update_window(
                     &vm,
                     desktop,
-                    opts.scale,
+                    live_scale,
                     session.user_fullscreen,
                     &mut window,
                     &mut window_state,

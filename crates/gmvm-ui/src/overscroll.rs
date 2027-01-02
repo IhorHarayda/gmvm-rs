@@ -42,8 +42,10 @@ pub fn stretch_scroll_area<R>(
     let stretch_ratio = (clamped_pull.abs() / 44.0).clamp(0.0, 1.0);
 
     let mut inner_result: Option<R> = None;
+    let avail_h = ui.available_height().max(80.0);
     let output = ScrollArea::vertical()
         .id_salt(state_id.with("scroll"))
+        .max_height(avail_h)
         .auto_shrink([false, false])
         .show(ui, |ui| {
             // Subtle Android 12 stretch: expand item spacing proportionally to edge pull

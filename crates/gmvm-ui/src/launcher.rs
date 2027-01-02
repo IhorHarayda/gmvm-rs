@@ -86,6 +86,7 @@ pub struct LauncherApp {
     tab_anim: TabTransition,
     running_game: Arc<Mutex<Option<String>>>,
     restore_window_flag: Arc<AtomicBool>,
+    pending_launch_toast: Arc<Mutex<Option<(String, bool)>>>,
     pending_launch: Option<RecentGame>,
     search_query: String,
     tools: ToolsPanelState,
@@ -113,6 +114,7 @@ impl LauncherApp {
             tab_anim: TabTransition::default(),
             running_game: Arc::new(Mutex::new(None)),
             restore_window_flag: Arc::new(AtomicBool::new(false)),
+            pending_launch_toast: Arc::new(Mutex::new(None)),
             pending_launch: None,
             search_query: String::new(),
             tools: ToolsPanelState::default(),
@@ -223,7 +225,7 @@ impl LauncherApp {
         if games.is_empty() {
             m3_card(ui, |ui| {
                 ui.add_space(14.0);
-                ui.centered_and_justified(|ui| {
+                ui.vertical_centered(|ui| {
                     ui.label(
                         RichText::new(s.no_recent_games)
                             .size(14.0)
@@ -300,6 +302,12 @@ impl LauncherApp {
             self.applied_theme = Some(self.settings.theme);
         }
 
+        if let Ok(mut t) = self.pending_launch_toast.lock()
+            && let Some((msg, is_err)) = t.take()
+        {
+            self.toast = Some(ToastSnackbar::new(msg, is_err));
+        }
+
         // Restore launcher window automatically when the running game exits
         if self.restore_window_flag.swap(false, Ordering::SeqCst) {
             ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
@@ -307,7 +315,7 @@ impl LauncherApp {
             ctx.send_viewport_cmd(ViewportCommand::Focus);
         }
 
-        // Process pending game launch (prevent double-launch, hide launcher until game exits)
+        // Process pending game launch on a background thread (keeps UI smooth during large .gmpk extraction)
         if let Some(game) = self.pending_launch.take() {
             let already_running = self
                 .running_game
@@ -317,28 +325,55 @@ impl LauncherApp {
             if let Some(active_title) = already_running {
                 self.toast = Some(ToastSnackbar::new(format!("Already running: {active_title}"), true));
             } else {
-                match launch_game(&game, &self.settings) {
-                    Ok((mut child, msg)) => {
-                        if let Ok(mut guard) = self.running_game.lock() {
-                            *guard = Some(game.title.clone());
-                        }
-                        self.toast = Some(ToastSnackbar::new(msg, false));
-                        ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
-                        ctx.send_viewport_cmd(ViewportCommand::Visible(false));
-                        let running_ref = Arc::clone(&self.running_game);
-                        let restore_ref = Arc::clone(&self.restore_window_flag);
-                        let ctx_clone = ctx.clone();
-                        std::thread::spawn(move || {
+                let is_gmpk = game.kind == GameSourceKind::Gmpk;
+                if let Ok(mut guard) = self.running_game.lock() {
+                    *guard = Some(if is_gmpk {
+                        format!("Extracting {}...", game.title)
+                    } else {
+                        game.title.clone()
+                    });
+                }
+                if is_gmpk {
+                    self.toast = Some(ToastSnackbar::new(
+                        format!("Extracting {}...", game.title),
+                        false,
+                    ));
+                }
+                let settings_owned = self.settings.clone();
+                let running_ref = Arc::clone(&self.running_game);
+                let toast_ref = Arc::clone(&self.pending_launch_toast);
+                let restore_ref = Arc::clone(&self.restore_window_flag);
+                let ctx_clone = ctx.clone();
+                std::thread::spawn(move || {
+                    match launch_game(&game, &settings_owned) {
+                        Ok((mut child, msg)) => {
+                            if let Ok(mut guard) = running_ref.lock() {
+                                *guard = Some(game.title.clone());
+                            }
+                            if let Ok(mut t) = toast_ref.lock() {
+                                *t = Some((msg, false));
+                            }
+                            ctx_clone.send_viewport_cmd(ViewportCommand::Minimized(true));
+                            ctx_clone.send_viewport_cmd(ViewportCommand::Visible(false));
+                            ctx_clone.request_repaint();
                             let _ = child.wait();
                             if let Ok(mut guard) = running_ref.lock() {
                                 *guard = None;
                             }
                             restore_ref.store(true, Ordering::SeqCst);
                             ctx_clone.request_repaint();
-                        });
+                        }
+                        Err(e) => {
+                            if let Ok(mut guard) = running_ref.lock() {
+                                *guard = None;
+                            }
+                            if let Ok(mut t) = toast_ref.lock() {
+                                *t = Some((e, true));
+                            }
+                            ctx_clone.request_repaint();
+                        }
                     }
-                    Err(e) => self.toast = Some(ToastSnackbar::new(e, true)),
-                }
+                });
             }
         }
 
