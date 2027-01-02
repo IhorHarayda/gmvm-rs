@@ -1,0 +1,37 @@
+[package]
+name = "gmvm-ui"
+version = "27.2.0"
+edition = "2024"
+rust-version = "1.87"
+description = "Material Design 3 Dark Red egui launcher and in-game F1 overlay for gmvm-rs"
+license = "GPL-3.0-or-later"
+
+[features]
+default = []
+# Optional flag to also compile the SDL2 + egui_glow backend on desktop Linux/Windows/macOS
+# (used automatically on target_os = "android" / Termux:X11 to avoid winit/android-activity).
+sdl2-backend = ["dep:egui_glow", "dep:glow", "dep:sdl2"]
+# Native in-window F1 overlay renderer directly on wgpu 30 (zero second window, zero wgpu version conflicts).
+wgpu-overlay = ["dep:wgpu", "dep:bytemuck"]
+
+[dependencies]
+bytemuck = { version = "1.21", features = ["derive"], optional = true }
+egui = { version = "0.32.3", features = ["default_fonts"] }
+egui_glow = { version = "0.32.3", optional = true }
+glow = { version = "0.16", optional = true }
+gmvm-core = { path = "../gmvm-core" }
+gmvm-decompiler = { path = "../gmvm-decompiler" }
+gmvm-tools = { path = "../gmvm-tools" }
+sdl2 = { version = "0.38.0", optional = true }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+wgpu = { version = "30.0.2", optional = true }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+eframe = { version = "0.32.3", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+rfd = "0.15.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+egui_glow = "0.32.3"
+glow = "0.16"
+sdl2 = "0.38.0"

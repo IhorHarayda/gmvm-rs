@@ -1,0 +1,22 @@
+[package]
+name = "gmvm-gfx"
+version = "27.2.0"
+edition = "2024"
+rust-version = "1.87"
+description = "Software + wgpu graphics engine, shaders, fonts, room layers, and video for gmvm-rs"
+license = "GPL-3.0-or-later"
+
+[features]
+default = []
+gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
+
+[dependencies]
+gmvm-core = { path = "../gmvm-core" }
+gmvm-shader = { path = "../gmvm-shader" }
+gmvm-audio = { path = "../gmvm-audio" }
+png = "0.17.16"
+font8x8 = "0.3.1"
+bzip2 = "0.6.1"
+wgpu = { version = "30.0.2", optional = true }
+pollster = { version = "0.4", optional = true }
+bytemuck = { version = "1.21", features = ["derive"], optional = true }

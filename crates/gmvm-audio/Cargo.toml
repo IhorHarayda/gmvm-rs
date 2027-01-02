@@ -1,0 +1,12 @@
+[package]
+name = "gmvm-audio"
+version = "27.2.0"
+edition = "2024"
+rust-version = "1.87"
+description = "Audio mixer, Vorbis/WAV decoders, and sound buses for gmvm-rs"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+gmvm-core = { path = "../gmvm-core" }
+lewton = "0.10.2"
+hound = "3.5.1"

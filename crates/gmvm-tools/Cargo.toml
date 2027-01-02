@@ -1,0 +1,13 @@
+[package]
+name = "gmvm-tools"
+version = "27.2.0"
+edition = "2024"
+rust-version = "1.87"
+description = "Packer, GMPK archive tool, save converter, and WASM server for gmvm-rs"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+gmvm-core = { path = "../gmvm-core" }
+crc32fast = "1.5"
+flate2 = "1.1"
+serde_json = "1.0"

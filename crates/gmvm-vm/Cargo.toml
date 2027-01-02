@@ -1,0 +1,17 @@
+[package]
+name = "gmvm-vm"
+version = "27.2.0"
+edition = "2024"
+rust-version = "1.87"
+description = "GameMaker VM interpreter, world simulation, and built-in runtime for gmvm-rs"
+license = "GPL-3.0-or-later"
+
+[features]
+gpu = ["gmvm-gfx/gpu"]
+
+[dependencies]
+gmvm-core = { path = "../gmvm-core" }
+gmvm-shader = { path = "../gmvm-shader" }
+gmvm-audio = { path = "../gmvm-audio" }
+gmvm-gfx = { path = "../gmvm-gfx" }
+serde_json = "1.0"

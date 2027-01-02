@@ -1,0 +1,14 @@
+[package]
+name = "gmvm-decompiler"
+version = "27.2.0"
+edition = "2024"
+rust-version = "1.87"
+description = "GML bytecode decompiler and GameMaker Studio 2 project exporter for gmvm-rs"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+gmvm-core = { path = "../gmvm-core" }
+gmvm-gfx = { path = "../gmvm-gfx" }
+gmvm-vm = { path = "../gmvm-vm" }
+png = "0.17.16"
+serde_json = "1.0"

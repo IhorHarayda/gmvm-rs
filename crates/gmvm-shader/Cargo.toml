@@ -1,0 +1,7 @@
+[package]
+name = "gmvm-shader"
+version = "27.2.0"
+edition = "2024"
+rust-version = "1.87"
+description = "GLSL ES to WGSL shader transpiler for gmvm-rs"
+license = "GPL-3.0-or-later"

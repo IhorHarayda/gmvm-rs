@@ -15,7 +15,7 @@ if command -v rustup >/dev/null 2>&1; then
 fi
 
 echo "==> Збірка gmvm-rs у WebAssembly (release)..."
-cargo build --lib --target wasm32-unknown-unknown --release --no-default-features --features web
+cargo build -p gmvm-web --lib --target wasm32-unknown-unknown --release
 
 CRATE_VER="$(awk '/^name = "wasm-bindgen"$/{getline; if ($0 ~ /^version = /) { gsub(/"/, "", $3); print $3; exit }}' Cargo.lock)"
 
@@ -31,7 +31,7 @@ else
   if [ -n "$CRATE_VER" ] && [ -n "$CLI_VER" ] && [ "$CLI_VER" != "$CRATE_VER" ]; then
     echo "==> Синхронізація wasm-bindgen crate (${CRATE_VER}) з CLI (${CLI_VER})..."
     if cargo update -p wasm-bindgen --precise "$CLI_VER"; then
-      cargo build --lib --target wasm32-unknown-unknown --release --no-default-features --features web
+      cargo build -p gmvm-web --lib --target wasm32-unknown-unknown --release
     else
       echo "==> Оновлюю wasm-bindgen-cli до ${CRATE_VER}..."
       cargo install -f wasm-bindgen-cli --version "$CRATE_VER"
@@ -45,7 +45,8 @@ wasm-bindgen \
   --target web \
   --no-typescript \
   --out-dir web/pkg \
-  target/wasm32-unknown-unknown/release/gmvm.wasm
+  --out-name gmvm \
+  target/wasm32-unknown-unknown/release/gmvm_web.wasm
 
 LAN_IP=""
 if command -v hostname >/dev/null 2>&1; then
